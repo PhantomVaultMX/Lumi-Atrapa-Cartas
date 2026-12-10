@@ -388,6 +388,26 @@
     document.getElementById("btnFbStart").href = FACEBOOK_URL;
     document.getElementById("btnFbEnd").href = FACEBOOK_URL;
 
+    // =========================================================================
+    // CARGA DE SPRITES PNG EN SECUENCIA PARA LUMI
+    // =========================================================================
+    const spriteFiles = {
+      idle1: "lumi-idle-1.png",
+      idle2: "lumi-idle-2.png",
+      happy: "lumi-happy.png",
+      card: "lumi-card.png",
+      hurt: "lumi-hurt.png"
+    };
+
+    const sprites = {};
+    for (const [key, src] of Object.entries(spriteFiles)) {
+      const img = new Image();
+      img.loaded = false;
+      img.onload = () => { img.loaded = true; };
+      img.src = src + "?v=1";
+      sprites[key] = img;
+    }
+
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
     const wrapper = document.getElementById("game-wrapper");
@@ -405,7 +425,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (lumi) {
         lumi.y = H - 122;
-        lumi.x = Math.max(54, Math.min(W - 54, lumi.x));
+        lumi.x = Math.max(58, Math.min(W - 58, lumi.x));
       }
     }
 
@@ -415,7 +435,7 @@
     let lives = 3;
     let combo = 0;
     let shieldTimer = 0;
-    let holoPoseTimer = 0;
+    let cardPoseTimer = 0;
     let bossMode = false;
     let frameCount = 0;
     let spawnTimer = 0;
@@ -425,10 +445,11 @@
       x: 200,
       y: 598,
       targetX: 200,
-      radius: 42,
-      mood: "happy",
+      radius: 44,
+      mood: "idle",
       moodTimer: 0,
-      tilt: 0
+      tilt: 0,
+      squash: 1
     };
 
     let cards = [];
@@ -443,7 +464,7 @@
     function updatePointer(clientX) {
       const rect = canvas.getBoundingClientRect();
       const relX = clientX - rect.left;
-      lumi.targetX = Math.max(54, Math.min(W - 54, relX));
+      lumi.targetX = Math.max(58, Math.min(W - 58, relX));
     }
 
     canvas.addEventListener("pointerdown", (e) => {
@@ -648,301 +669,101 @@
     }
 
     // =========================================================================
-    // DIBUJO DE LUMI KAWAII EQUILIBRADO (Sticker 2D vectorial limpio)
+    // RENDERIZADO DE LUMI POR SECUENCIA DE PNG
     // =========================================================================
+    function getActiveLumiSprite() {
+      if (lumi.mood === "hurt") {
+        if (sprites.hurt && sprites.hurt.loaded) return sprites.hurt;
+        if (sprites.idle2 && sprites.idle2.loaded) return sprites.idle2;
+      }
+      if (cardPoseTimer > 0 && sprites.card && sprites.card.loaded) {
+        return sprites.card;
+      }
+      if ((lumi.mood === "happy" || combo >= 3) && sprites.happy && sprites.happy.loaded) {
+        return sprites.happy;
+      }
+      // Alternancia suave en secuencia entre idle1 e idle2 cada ~28 frames
+      const useFrame2 = Math.floor(frameCount / 28) % 2 === 1;
+      if (useFrame2 && sprites.idle2 && sprites.idle2.loaded) return sprites.idle2;
+      if (sprites.idle1 && sprites.idle1.loaded) return sprites.idle1;
+      if (sprites.idle2 && sprites.idle2.loaded) return sprites.idle2;
+      return null;
+    }
+
     function drawLumi(x, y) {
-      const bob = Math.sin(frameCount * 0.13) * 4;
-      const wave = Math.sin(frameCount * 0.16) * 0.14;
-      const isCelebrating = (lumi.mood === "ecstatic" || combo >= 3);
-      const isHoldingCard = (holoPoseTimer > 0 && lumi.mood !== "hurt");
+      const bob = Math.sin(frameCount * 0.14) * 4.5;
+      const shakeX = (lumi.mood === "hurt") ? Math.sin(frameCount * 1.1) * 5 : 0;
 
       ctx.save();
-      ctx.translate(x, y + bob);
+      ctx.translate(x + shakeX, y + bob);
       ctx.rotate(lumi.tilt);
 
+      // Squash & Stretch suave al atrapar cartas
+      lumi.squash += (1 - lumi.squash) * 0.18;
+      ctx.scale(2 - lumi.squash, lumi.squash);
+
+      // Sombra flotante debajo de Lumi
+      ctx.fillStyle = "rgba(10, 8, 22, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, 52 - bob * 0.5, 32, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Aura de escudo menta
       if (shieldTimer > 0) {
         ctx.save();
         ctx.strokeStyle = "#00F0B5";
         ctx.lineWidth = 3.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.arc(0, 2, 62 + Math.sin(frameCount * 0.2) * 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 62 + Math.sin(frameCount * 0.2) * 3, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      const outline = "#110d1a";
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
+      const activeImg = getActiveLumiSprite();
 
-      // 1. CUERNITOS CURVOS KAWAII
-      // Izquierdo
-      ctx.save();
-      ctx.fillStyle = "#8a6eb8";
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
-      ctx.moveTo(-24, -30);
-      ctx.bezierCurveTo(-36, -42, -34, -58, -25, -62);
-      ctx.bezierCurveTo(-24, -51, -18, -44, -12, -39);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#624791";
-      ctx.beginPath();
-      ctx.moveTo(-24, -32);
-      ctx.bezierCurveTo(-32, -42, -31, -53, -25, -60);
-      ctx.bezierCurveTo(-24, -50, -19, -44, -14, -39);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-24, -30);
-      ctx.bezierCurveTo(-36, -42, -34, -58, -25, -62);
-      ctx.bezierCurveTo(-24, -51, -18, -44, -12, -39);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
+      if (activeImg) {
+        // Mantiene la proporción exacta del PNG sin deformarlo
+        const targetHeight = 114;
+        const aspect = activeImg.naturalWidth / (activeImg.naturalHeight || 1);
+        const drawH = targetHeight;
+        const drawW = targetHeight * aspect;
 
-      // Derecho
-      ctx.save();
-      ctx.fillStyle = "#8a6eb8";
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
-      ctx.moveTo(24, -30);
-      ctx.bezierCurveTo(36, -42, 34, -58, 25, -62);
-      ctx.bezierCurveTo(24, -51, 18, -44, 12, -39);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#624791";
-      ctx.beginPath();
-      ctx.moveTo(24, -32);
-      ctx.bezierCurveTo(32, -42, 31, -53, 25, -60);
-      ctx.bezierCurveTo(24, -50, 19, -44, 14, -39);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(24, -30);
-      ctx.bezierCurveTo(36, -42, 34, -58, 25, -62);
-      ctx.bezierCurveTo(24, -51, 18, -44, 12, -39);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
+        if (lumi.mood === "hurt") {
+          ctx.filter = "sepia(1) saturate(4) hue-rotate(-45deg)";
+        }
 
-      // 2. BRACITOS CORTITOS Y TIERNOS (A altura media de los costados)
-      if (!isHoldingCard) {
-        // Brazo izquierdo
-        ctx.save();
-        ctx.translate(-32, 4);
-        const angIzq = isCelebrating ? (-0.5 + wave) : (-0.15 + wave * 0.7);
-        ctx.rotate(angIzq);
+        ctx.drawImage(activeImg, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.filter = "none";
+      } else {
+        // Respaldo vectorial limpio mientras subes los PNG al repositorio
         ctx.fillStyle = "#8267b3";
-        ctx.strokeStyle = outline;
+        ctx.strokeStyle = "#110d1a";
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(3, -7);
-        ctx.bezierCurveTo(-13, -12, -20, -2, -16, 7);
-        ctx.bezierCurveTo(-12, 14, -2, 11, 5, 6);
-        ctx.stroke();
+        ctx.arc(0, 0, 36, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        ctx.stroke();
 
-        // Brazo derecho
-        ctx.save();
-        ctx.translate(32, 4);
-        const angDer = isCelebrating ? (0.5 - wave) : (0.15 - wave * 0.7);
-        ctx.rotate(angDer);
-        ctx.fillStyle = "#6e529e";
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(-3, -7);
-        ctx.bezierCurveTo(13, -12, 20, -2, 16, 7);
-        ctx.bezierCurveTo(12, 14, 2, 11, -5, 6);
-        ctx.stroke();
-        ctx.fill();
-        ctx.restore();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "800 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("SUBE PNG", 0, 4);
       }
 
-      // 3. CUERPO KAWAII PROPORCIONADO (Cabeza redondita + colita de fantasma suave)
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(0, -45);
-      ctx.bezierCurveTo(26, -45, 35, -26, 35, 0);
-      ctx.bezierCurveTo(35, 16, 37, 27, 48, 27);
-      ctx.bezierCurveTo(54, 27, 56, 23, 52, 32);
-      ctx.bezierCurveTo(45, 45, 25, 50, 2, 50);
-      ctx.bezierCurveTo(-24, 50, -36, 33, -36, 4);
-      ctx.bezierCurveTo(-36, -24, -26, -45, 0, -45);
-      ctx.closePath();
-
-      ctx.fillStyle = "#8267b3";
-      ctx.fill();
-      ctx.clip();
-
-      // Sombra lateral derecha (cel-shading)
-      ctx.fillStyle = "#694d99";
-      ctx.beginPath();
-      ctx.moveTo(16, -46);
-      ctx.bezierCurveTo(36, -38, 42, -10, 42, 20);
-      ctx.lineTo(60, 24);
-      ctx.lineTo(54, 54);
-      ctx.lineTo(-22, 54);
-      ctx.bezierCurveTo(-4, 43, 18, 38, 22, 15);
-      ctx.bezierCurveTo(25, -6, 22, -32, 16, -46);
-      ctx.closePath();
-      ctx.fill();
-
-      // Brillo suave izquierdo
-      ctx.strokeStyle = "#a58cd4";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(-12, -39);
-      ctx.bezierCurveTo(-26, -33, -30, -16, -30, 4);
-      ctx.stroke();
-
-      // Espirales lavanda bien ubicadas
-      drawSpiral(0, -29, 8, "#b59be3", 2.9);
-      drawSpiral(-13, 28, 10.5, "#b59be3", 3.1);
-      drawSpiral(14, 30, 9, "#9c7fd1", 2.8);
-      drawSpiral(28, -4, 6.2, "#9c7fd1", 2.4);
-
-      ctx.restore();
-
-      // Contorno negro limpio del cuerpo
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 4.2;
-      ctx.beginPath();
-      ctx.moveTo(0, -45);
-      ctx.bezierCurveTo(26, -45, 35, -26, 35, 0);
-      ctx.bezierCurveTo(35, 16, 37, 27, 48, 27);
-      ctx.bezierCurveTo(54, 27, 56, 23, 52, 32);
-      ctx.bezierCurveTo(45, 45, 25, 50, 2, 50);
-      ctx.bezierCurveTo(-24, 50, -36, 33, -36, 4);
-      ctx.bezierCurveTo(-36, -24, -26, -45, 0, -45);
-      ctx.closePath();
-      ctx.stroke();
-
-      // 4. OJOS / LENTES DE JEFE FINAL
+      // Lentes de jefe final al llegar a 1,000 pts (encima del PNG)
       if (bossMode && lumi.mood !== "hurt") {
         ctx.save();
         ctx.fillStyle = "#100e1c";
         ctx.strokeStyle = "#00F0B5";
-        ctx.lineWidth = 2.2;
-
-        ctx.beginPath();
-        ctx.roundRect(-28, -17, 24, 13, [2, 2, 7, 7]);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.roundRect(4, -17, 24, 13, [2, 2, 7, 7]);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#100e1c";
-        ctx.fillRect(-5, -15, 10, 4);
-
-        ctx.strokeStyle = "rgba(255,255,255,0.75)";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-23, -14); ctx.lineTo(-17, -7);
-        ctx.moveTo(9, -14); ctx.lineTo(15, -7);
+        ctx.roundRect(-24, -15, 20, 11, [2, 2, 6, 6]);
+        ctx.roundRect(4, -15, 20, 11, [2, 2, 6, 6]);
+        ctx.fill();
         ctx.stroke();
+        ctx.fillRect(-5, -13, 10, 3);
         ctx.restore();
-      } else if (lumi.mood === "hurt") {
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 3.6;
-        ctx.beginPath();
-        ctx.moveTo(-21, -15); ctx.lineTo(-12, -10); ctx.lineTo(-21, -5);
-        ctx.moveTo(21, -15); ctx.lineTo(12, -10); ctx.lineTo(21, -5);
-        ctx.stroke();
-
-        ctx.fillStyle = outline;
-        ctx.beginPath();
-        ctx.ellipse(0, 6, 5.5, 6.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (isCelebrating) {
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(-16, -8, 6.5, Math.PI * 1.12, Math.PI * 1.88);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(16, -8, 6.5, Math.PI * 1.12, Math.PI * 1.88);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = outline;
-        ctx.beginPath();
-        ctx.ellipse(-16, -10, 5.6, 6.4, 0, 0, Math.PI * 2);
-        ctx.ellipse(16, -10, 5.6, 6.4, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath();
-        ctx.arc(-17.8, -12.2, 2.3, 0, Math.PI * 2);
-        ctx.arc(14.2, -12.2, 2.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Boquita kawaii con lengüita rosa abajo
-      if (lumi.mood !== "hurt") {
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(-9, 0);
-        ctx.quadraticCurveTo(0, 0.5, 9, 0);
-        ctx.bezierCurveTo(9.5, 10, -9.5, 10, -9, 0);
-        ctx.closePath();
-        ctx.fillStyle = outline;
-        ctx.fill();
-        ctx.clip();
-
-        ctx.fillStyle = "#f07aa6";
-        ctx.beginPath();
-        ctx.arc(0, 9.2, 6, Math.PI, 0);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // 5. POSE SOSTENIENDO CARTA HOLOGRÁFICA
-      if (isHoldingCard) {
-        ctx.save();
-        ctx.translate(-14, 18);
-        ctx.rotate(-0.2);
-
-        const holoG = ctx.createLinearGradient(-12, -16, 12, 16);
-        holoG.addColorStop(0, "#ffe29f");
-        holoG.addColorStop(0.35, "#ffa99f");
-        holoG.addColorStop(0.7, "#a18cd1");
-        holoG.addColorStop(1, "#00F0B5");
-
-        ctx.fillStyle = holoG;
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 3.4;
-        ctx.beginPath();
-        ctx.roundRect(-12, -16, 24, 32, 5);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.strokeStyle = "rgba(255,255,255,0.75)";
-        ctx.lineWidth = 1.6;
-        ctx.strokeRect(-8, -12, 16, 24);
-        ctx.restore();
-
-        ctx.fillStyle = "#8a6eb8";
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 3.6;
-        ctx.beginPath();
-        ctx.ellipse(-28, 19, 6.5, 8, -0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#8267b3";
-        ctx.beginPath();
-        ctx.moveTo(26, 9);
-        ctx.bezierCurveTo(16, 20, 2, 22, -2, 17);
-        ctx.bezierCurveTo(-5, 12, 6, 8, 21, 5);
-        ctx.stroke();
-        ctx.fill();
       }
 
       ctx.restore();
@@ -1110,7 +931,7 @@
       lives = 3;
       combo = 0;
       shieldTimer = 0;
-      holoPoseTimer = 0;
+      cardPoseTimer = 0;
       bossMode = false;
       difficulty = 1;
       cards = [];
@@ -1118,7 +939,8 @@
       floatingTexts = [];
       lumi.x = W / 2;
       lumi.targetX = W / 2;
-      lumi.mood = "happy";
+      lumi.mood = "idle";
+      lumi.squash = 1;
       gameState = "PLAYING";
 
       document.getElementById("startOverlay").classList.add("hidden");
@@ -1163,8 +985,8 @@
       difficulty = 1 + Math.min(1.45, score / 650);
 
       const keySpeed = 8.5;
-      if (keys.left) lumi.targetX = Math.max(54, lumi.targetX - keySpeed);
-      if (keys.right) lumi.targetX = Math.min(W - 54, lumi.targetX + keySpeed);
+      if (keys.left) lumi.targetX = Math.max(58, lumi.targetX - keySpeed);
+      if (keys.right) lumi.targetX = Math.min(W - 58, lumi.targetX + keySpeed);
 
       const dx = lumi.targetX - lumi.x;
       lumi.x += dx * 0.24;
@@ -1172,11 +994,11 @@
 
       if (lumi.moodTimer > 0) {
         lumi.moodTimer--;
-        if (lumi.moodTimer === 0) lumi.mood = "happy";
+        if (lumi.moodTimer === 0) lumi.mood = "idle";
       }
 
       if (shieldTimer > 0) shieldTimer--;
-      if (holoPoseTimer > 0) holoPoseTimer--;
+      if (cardPoseTimer > 0) cardPoseTimer--;
 
       spawnTimer--;
       if (spawnTimer <= 0) {
@@ -1199,9 +1021,10 @@
             } else {
               lives--;
               combo = 0;
-              holoPoseTimer = 0;
+              cardPoseTimer = 0;
               lumi.mood = "hurt";
               lumi.moodTimer = 35;
+              lumi.squash = 0.82;
               spawnBurst(c.x, c.y, "#ff4d6d", true);
               addFloatingText(c.x, c.y - 20, "-1 💜", "#ff4d6d");
               updateHUD();
@@ -1228,12 +1051,15 @@
 
             if (c.type === "holo") {
               shieldTimer = 240;
-              holoPoseTimer = 110;
+              cardPoseTimer = 110;
               addFloatingText(c.x, c.y - 36, "+ESCUDO ★", "#00F0B5");
+            } else if (c.type === "gold") {
+              cardPoseTimer = 65;
             }
 
-            lumi.mood = "ecstatic";
-            lumi.moodTimer = 24;
+            lumi.mood = "happy";
+            lumi.moodTimer = 32;
+            lumi.squash = 1.15;
             const burstColor = c.type === "holo" ? "#00F0B5" : (c.type === "gold" ? "#F2C94C" : "#56CCF2");
             spawnBurst(c.x, c.y, burstColor, false);
             addFloatingText(c.x, c.y - 16, `+${gained}`, burstColor);
