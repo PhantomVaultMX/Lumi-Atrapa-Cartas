@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lumi: Lluvia en la Bóveda • Phantom Vault</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      background-color: #181828;
+      color: #FFFFFF;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      overflow: hidden;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: 100dvh;
+      max-height: 820px;
+      background: #181828;
+      border-left: 2px solid #2e2a4a;
+      border-right: 2px solid #2e2a4a;
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(123, 97, 255, 0.35);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* HUD Superior */
+    #hud {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .hud-pill {
+      background: rgba(24, 24, 40, 0.88);
+      border: 2.5px solid #100e1c;
+      box-shadow: 0 3px 0 #100e1c, inset 0 0 0 1.5px #7B61FF;
+      border-radius: 16px;
+      padding: 6px 14px;
+      font-weight: 800;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .score-val {
+      color: #00F0B5;
+      font-size: 19px;
+    }
+
+    .combo-badge {
+      position: absolute;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #00F0B5;
+      color: #181828;
+      border: 2.5px solid #100e1c;
+      border-radius: 99px;
+      padding: 3px 12px;
+      font-weight: 900;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .combo-badge.visible {
+      opacity: 1;
+      transform: translateX(-50%) scale(1.05);
+    }
+
+    /* Pantallas Superpuestas (Inicio y Game Over) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(24, 24, 40, 0.84);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      z-index: 10;
+      transition: opacity 0.25s;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card-panel {
+      background: #221f38;
+      border: 3.5px solid #100e1c;
+      box-shadow: 0 8px 0 #100e1c, inset 0 0 0 2px #7B61FF;
+      border-radius: 24px;
+      padding: 24px 20px;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .brand-tag {
+      display: inline-block;
+      background: #7B61FF;
+      color: #FFFFFF;
+      border: 2px solid #100e1c;
+      border-radius: 99px;
+      padding: 4px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      font-size: 28px;
+      font-weight: 900;
+      color: #FFFFFF;
+      line-height: 1.15;
+      margin-bottom: 8px;
+      text-shadow: 0 3px 0 #100e1c;
+    }
+
+    h1 span {
+      color: #00F0B5;
+    }
+
+    p.desc {
+      font-size: 14px;
+      color: #d0cde6;
+      line-height: 1.45;
+      margin-bottom: 16px;
+    }
+
+    .legend-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 18px;
+      text-align: left;
+    }
+
+    .legend-item {
+      background: #181828;
+      border: 2px solid #353059;
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 14px;
+      height: 18px;
+      border-radius: 3px;
+      border: 2px solid #100e1c;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 16px;
+      border: 3px solid #100e1c;
+      box-shadow: 0 5px 0 #100e1c;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+
+    .btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #100e1c;
+    }
+
+    .btn-primary {
+      background: #00F0B5;
+      color: #181828;
+    }
+
+    .btn-fb {
+      background: #1877F2;
+      color: #FFFFFF;
+      margin-top: 10px;
+    }
+
+    .btn-secondary {
+      background: #7B61FF;
+      color: #FFFFFF;
+      margin-top: 10px;
+      font-size: 14px;
+      padding: 11px 14px;
+    }
+
+    .stats-box {
+      display: flex;
+      justify-content: space-around;
+      background: #181828;
+      border: 2.5px solid #353059;
+      border-radius: 16px;
+      padding: 12px;
+      margin: 14px 0;
+    }
+
+    .stat-col span {
+      display: block;
+      font-size: 11px;
+      color: #a9a4c9;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .stat-col strong {
+      font-size: 24px;
+      color: #00F0B5;
+      font-weight: 900;
+    }
+
+    .rank-pill {
+      background: #2f2954;
+      border: 2px solid #7B61FF;
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+
+    #toast {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #00F0B5;
+      color: #181828;
+      border: 2.5px solid #100e1c;
+      padding: 8px 16px;
+      border-radius: 99px;
+      font-weight: 900;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="hud">
+      <div class="hud-pill">★ <span class="score-val" id="scoreDisplay">0</span></div>
+      <div class="hud-pill" id="livesDisplay">💜💜💜</div>
+    </div>
+    <div class="combo-badge" id="comboBadge">COMBO x2 ★</div>
+
+    <!-- Pantalla de Inicio -->
+    <div class="overlay" id="startOverlay">
+      <div class="card-panel">
+        <div class="brand-tag">★ Phantom Vault ★</div>
+        <h1>Lumi: <span>Lluvia de Cartas</span></h1>
+        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas que caen en la bóveda y esquivar las cartas malditas.</p>
+
+        <div class="legend-grid">
+          <div class="legend-item"><div class="dot" style="background:#56CCF2;"></div>Común +10</div>
+          <div class="legend-item"><div class="dot" style="background:#F2C94C;"></div>Dorada +25</div>
+          <div class="legend-item"><div class="dot" style="background:linear-gradient(135deg,#ff9a9e,#a18cd1,#00F0B5);"></div>Holo +50</div>
+          <div class="legend-item"><div class="dot" style="background:#3a1c3f;border-color:#ff4d6d;"></div>Maldita -1💜</div>
+        </div>
+
+        <button class="btn btn-primary" id="btnStart">▶ Jugar Ahora</button>
+        <a class="btn btn-fb" id="btnFbStart" href="https://www.facebook.com/profile.php?id=61595889840747" target="_blank" rel="noopener">Síguenos en Facebook</a>
+      </div>
+    </div>
+
+    <!-- Pantalla Game Over -->
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="card-panel">
+        <div class="brand-tag">★ Fin de la Partida ★</div>
+        <h1>¡Buen intento!</h1>
+        <div class="stats-box">
+          <div class="stat-col">
+            <span>Puntaje</span>
+            <strong id="finalScore">0</strong>
+          </div>
+          <div class="stat-col">
+            <span>Récord</span>
+            <strong id="bestScore">0</strong>
+          </div>
+        </div>
+        <div class="rank-pill" id="rankLabel">Rango: Aprendiz de la Bóveda</div>
+
+        <button class="btn btn-primary" id="btnRestart">↻ Jugar de Nuevo</button>
+        <a class="btn btn-fb" id="btnFbEnd" href="https://www.facebook.com/profile.php?id=61595889840747" target="_blank" rel="noopener">Síguenos en Facebook</a>
+        <button class="btn btn-secondary" id="btnShare">📋 Copiar Puntaje para Comentar</button>
+      </div>
+    </div>
+
+    <div id="toast">¡Puntaje copiado!</div>
+  </div>
+
+  <script>
+    const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61595889840747";
+
+    document.getElementById("btnFbStart").href = FACEBOOK_URL;
+    document.getElementById("btnFbEnd").href = FACEBOOK_URL;
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const wrapper = document.getElementById("game-wrapper");
+
+    let W = 400;
+    let H = 720;
+
+    function resizeCanvas() {
+      const rect = wrapper.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = rect.width;
+      H = rect.height;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (lumi) {
+        lumi.y = H - 122;
+        lumi.x = Math.max(54, Math.min(W - 54, lumi.x));
+      }
+    }
+
+    // Estado del juego
+    let gameState = "START";
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem("pv_lumi_best") || "0", 10);
+    let lives = 3;
+    let combo = 0;
+    let shieldTimer = 0;
+    let holoPoseTimer = 0;
+    let frameCount = 0;
+    let spawnTimer = 0;
+    let difficulty = 1;
+
+    const lumi = {
+      x: 200,
+      y: 598,
+      targetX: 200,
+      radius: 42,
+      mood: "happy", // happy, ecstatic, hurt, holo
+      moodTimer: 0,
+      tilt: 0
+    };
+
+    let cards = [];
+    let particles = [];
+    let floatingTexts = [];
+    let keys = { left: false, right: false };
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    // Controles táctiles y ratón
+    let isPointerDown = false;
+    function updatePointer(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const relX = clientX - rect.left;
+      lumi.targetX = Math.max(54, Math.min(W - 54, relX));
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      isPointerDown = true;
+      updatePointer(e.clientX);
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (isPointerDown && gameState === "PLAYING") {
+        updatePointer(e.clientX);
+      }
+    });
+    window.addEventListener("pointerup", () => { isPointerDown = false; });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+    });
+
+    // =========================================================================
+    // DIBUJO DEL ESCENARIO DE LA BÓVEDA
+    // =========================================================================
+    function drawVaultBackground() {
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, "#1c1833");
+      bgGrad.addColorStop(0.65, "#282247");
+      bgGrad.addColorStop(1, "#181828");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = "#161229";
+      ctx.lineWidth = 2;
+      const brickH = 44;
+      for (let row = 0; row < Math.ceil(H / brickH); row++) {
+        const y = row * brickH;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+
+        const offset = (row % 2) * 45;
+        for (let x = offset; x < W; x += 90) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + brickH);
+          ctx.stroke();
+        }
+      }
+
+      // Gran puerta circular de la bóveda con espirales
+      const cx = W / 2;
+      const cy = H * 0.43;
+      const vaultR = Math.min(W * 0.36, 145);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      ctx.fillStyle = "#483f73";
+      ctx.strokeStyle = "#120f24";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, vaultR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#5c518f";
+      ctx.beginPath();
+      ctx.arc(0, 0, vaultR * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -vaultR * 0.82);
+      ctx.lineTo(0, vaultR * 0.82);
+      ctx.stroke();
+
+      drawSpiral(-vaultR * 0.42, -vaultR * 0.32, 16, "#7b6eb5", 3);
+      drawSpiral(vaultR * 0.42, -vaultR * 0.32, 16, "#7b6eb5", 3);
+      drawSpiral(-vaultR * 0.42, vaultR * 0.32, 16, "#7b6eb5", 3);
+      drawSpiral(vaultR * 0.42, vaultR * 0.32, 16, "#7b6eb5", 3);
+
+      ctx.fillStyle = "#483f73";
+      ctx.beginPath();
+      ctx.arc(0, 0, vaultR * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#7B61FF";
+      ctx.beginPath();
+      ctx.arc(0, 0, vaultR * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      drawTorch(34, H * 0.26);
+      drawTorch(W - 34, H * 0.26);
+
+      const floorY = H - 56;
+      ctx.fillStyle = "#2b244d";
+      ctx.fillRect(0, floorY, W, 56);
+      ctx.strokeStyle = "#120f24";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, floorY);
+      ctx.lineTo(W, floorY);
+      ctx.stroke();
+
+      drawMiniChest(12, floorY - 26, false);
+      drawMiniChest(W - 58, floorY - 26, true);
+    }
+
+    function drawTorch(x, y) {
+      const flicker = Math.sin(frameCount * 0.22 + x) * 2.5;
+      const glow = ctx.createRadialGradient(x, y - 14, 2, x, y - 14, 46 + flicker);
+      glow.addColorStop(0, "rgba(255, 200, 87, 0.35)");
+      glow.addColorStop(1, "rgba(255, 200, 87, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y - 14, 46 + flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#6b4c3b";
+      ctx.strokeStyle = "#120f24";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(x - 5, y, 10, 24, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#FF8C42";
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y);
+      ctx.quadraticCurveTo(x - 10, y - 18, x + flicker * 0.5, y - 28 - flicker);
+      ctx.quadraticCurveTo(x + 10, y - 18, x + 9, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#FFE66D";
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y - 1);
+      ctx.quadraticCurveTo(x - 5, y - 11, x, y - 17 - flicker * 0.5);
+      ctx.quadraticCurveTo(x + 5, y - 11, x + 4, y - 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawMiniChest(x, y, flip) {
+      ctx.save();
+      ctx.translate(x + 23, y + 14);
+      if (flip) ctx.scale(-1, 1);
+      ctx.fillStyle = "#7a4e3a";
+      ctx.strokeStyle = "#120f24";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-22, -12, 44, 26, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "#F2C94C";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-18, -8, 36, 18);
+
+      ctx.fillStyle = "#F2C94C";
+      ctx.fillRect(-4, -3, 8, 8);
+      ctx.restore();
+    }
+
+    function drawSpiral(cx, cy, maxR, color, lineWidth) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 3.3; a += 0.25) {
+        const r = (a / (Math.PI * 3.3)) * maxR;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (a === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // DIBUJO DE LUMI REDISEÑADO (Proporciones y rasgos exactos de tus stickers)
+    // =========================================================================
+    function drawLumi(x, y) {
+      const bob = Math.sin(frameCount * 0.13) * 4.5;
+      const wave = Math.sin(frameCount * 0.16) * 0.16;
+      const isCelebrating = (lumi.mood === "ecstatic" || combo >= 3);
+      const isHoldingCard = (holoPoseTimer > 0 && lumi.mood !== "hurt");
+
+      ctx.save();
+      ctx.translate(x, y + bob);
+      ctx.rotate(lumi.tilt);
+
+      // Escala general para que Lumi luzca grande, nítido y expresivo
+      const s = 1.08;
+      ctx.scale(s, s);
+
+      // Aura de escudo si atrapó carta Holo
+      if (shieldTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "#00F0B5";
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 4, 64 + Math.sin(frameCount * 0.2) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const outline = "#110d1a";
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      // 1. CUERNITOS CURVOS HACIA ADENTRO (con sombra interna como en tus referencias)
+      // Cuerno izquierdo
+      ctx.save();
+      ctx.fillStyle = "#8a6eb8";
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-25, -34);
+      ctx.bezierCurveTo(-40, -45, -39, -63, -29, -68);
+      ctx.bezierCurveTo(-29, -56, -21, -48, -13, -43);
+      ctx.closePath();
+      ctx.fill();
+      // Sombra interna cuerno izquierdo
+      ctx.fillStyle = "#624791";
+      ctx.beginPath();
+      ctx.moveTo(-25, -36);
+      ctx.bezierCurveTo(-34, -46, -34, -58, -29, -66);
+      ctx.bezierCurveTo(-28, -55, -22, -48, -16, -43);
+      ctx.closePath();
+      ctx.fill();
+      // Re-trazar contorno
+      ctx.beginPath();
+      ctx.moveTo(-25, -34);
+      ctx.bezierCurveTo(-40, -45, -39, -63, -29, -68);
+      ctx.bezierCurveTo(-29, -56, -21, -48, -13, -43);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Cuerno derecho
+      ctx.save();
+      ctx.fillStyle = "#8a6eb8";
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(25, -34);
+      ctx.bezierCurveTo(40, -45, 39, -63, 29, -68);
+      ctx.bezierCurveTo(29, -56, 21, -48, 13, -43);
+      ctx.closePath();
+      ctx.fill();
+      // Sombra interna cuerno derecho
+      ctx.fillStyle = "#624791";
+      ctx.beginPath();
+      ctx.moveTo(25, -36);
+      ctx.bezierCurveTo(34, -46, 34, -58, 29, -66);
+      ctx.bezierCurveTo(28, -55, 22, -48, 16, -43);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(25, -34);
+      ctx.bezierCurveTo(40, -45, 39, -63, 29, -68);
+      ctx.bezierCurveTo(29, -56, 21, -48, 13, -43);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. BRACITOS DETRÁS DEL CUERPO (Pose base saludando / Pose celebrando arriba)
+      if (!isHoldingCard) {
+        // Brazo izquierdo
+        ctx.save();
+        ctx.translate(-30, -2);
+        const angIzq = isCelebrating ? (-0.75 + wave) : (-0.35 + wave * 0.7);
+        ctx.rotate(angIzq);
+        ctx.fillStyle = "#8166b0";
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.bezierCurveTo(-18, -22, -26, -34, -18, -40);
+        ctx.bezierCurveTo(-10, -45, -2, -32, 4, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Brazo derecho
+        ctx.save();
+        ctx.translate(30, -2);
+        const angDer = isCelebrating ? (0.75 - wave) : (0.55 - wave * 0.8);
+        ctx.rotate(angDer);
+        ctx.fillStyle = "#765ba6";
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.bezierCurveTo(18, -22, 26, -34, 18, -40);
+        ctx.bezierCurveTo(10, -45, 2, -32, -4, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. CUERPO ALTO Y ESTILIZADO (Forma exacta de gota con colita curva hacia la derecha)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, -49); // Tope de la cabecita
+      ctx.bezierCurveTo(24, -49, 34, -30, 34, -2); // Lado derecho superior
+      ctx.bezierCurveTo(34, 18, 36, 30, 46, 30);  // Curva hacia la punta de la cola
+      ctx.bezierCurveTo(53, 30, 56, 25, 53, 35);  // Punta levantada de la colita
+      ctx.bezierCurveTo(48, 49, 28, 56, 4, 56);   // Base curva inferior
+      ctx.bezierCurveTo(-22, 56, -35, 38, -35, 8); // Lado izquierdo inferior
+      ctx.bezierCurveTo(-35, -26, -24, -49, 0, -49); // Lado izquierdo superior
+      ctx.closePath();
+
+      // Relleno base morado lavanda medio
+      ctx.fillStyle = "#8267b3";
+      ctx.fill();
+
+      // Recorte interno para sombra lateral derecha, brillo izquierdo y espirales
+      ctx.clip();
+
+      // Sombra morada oscura en el costado derecho e inferior (idéntico al sombreado cel-shading de tus stickers)
+      ctx.fillStyle = "#694d99";
+      ctx.beginPath();
+      ctx.moveTo(16, -50);
+      ctx.bezierCurveTo(36, -42, 42, -10, 42, 22);
+      ctx.lineTo(60, 26);
+      ctx.lineTo(54, 60);
+      ctx.lineTo(-22, 60);
+      ctx.bezierCurveTo(-5, 48, 18, 42, 22, 16);
+      ctx.bezierCurveTo(25, -8, 22, -34, 16, -50);
+      ctx.closePath();
+      ctx.fill();
+
+      // Brillo suave lavanda en el borde izquierdo de la cabeza
+      ctx.strokeStyle = "#a58cd4";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-12, -44);
+      ctx.bezierCurveTo(-27, -38, -31, -18, -31, 4);
+      ctx.stroke();
+
+      // 4. ESPIRALES LAVANDA EN FRENTE Y PANCITA (Tal cual tus dibujos)
+      drawSpiral(1, -33, 9.5, "#b59be3", 3.3);     // Espiral de la frente
+      drawSpiral(-12, 31, 12.5, "#b59be3", 3.5);   // Espiral grande izquierda
+      drawSpiral(14, 34, 10.5, "#9c7fd1", 3.2);    // Espiral derecha
+      drawSpiral(28, -8, 7.5, "#9c7fd1", 2.6);     // Espiral lateral derecha
+
+      ctx.restore();
+
+      // Contorno negro grueso exterior del cuerpo
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 4.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -49);
+      ctx.bezierCurveTo(24, -49, 34, -30, 34, -2);
+      ctx.bezierCurveTo(34, 18, 36, 30, 46, 30);
+      ctx.bezierCurveTo(53, 30, 56, 25, 53, 35);
+      ctx.bezierCurveTo(48, 49, 28, 56, 4, 56);
+      ctx.bezierCurveTo(-22, 56, -35, 38, -35, 8);
+      ctx.bezierCurveTo(-35, -26, -24, -49, 0, -49);
+      ctx.closePath();
+      ctx.stroke();
+
+      // 5. EXPRESIÓN FACIAL KAWAII
+      if (lumi.mood === "hurt") {
+        // Ojitos > < de susto
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(-21, -16); ctx.lineTo(-12, -11); ctx.lineTo(-21, -6);
+        ctx.moveTo(21, -16); ctx.lineTo(12, -11); ctx.lineTo(21, -6);
+        ctx.stroke();
+
+        // Boquita de susto
+        ctx.fillStyle = outline;
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 6, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (isCelebrating) {
+        // Ojitos arqueados felices ^_^ (como en tus stickers 1, 3, 4 y 8)
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(-16, -9, 7, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(16, -9, 7, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+      } else {
+        // Ojitos redondos grandes con reflejo blanco (como en tu sticker 2 con carta)
+        ctx.fillStyle = outline;
+        ctx.beginPath();
+        ctx.ellipse(-16, -11, 6.2, 7.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(16, -11, 6.2, 7.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.arc(-18, -13.5, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -13.5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Boquita sonriente con lengüita rosa (idéntica a tus referencias)
+      if (lumi.mood !== "hurt") {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-10, -2);
+        ctx.quadraticCurveTo(0, -1, 10, -2);
+        ctx.bezierCurveTo(11, 9, -11, 9, -10, -2);
+        ctx.closePath();
+        ctx.fillStyle = outline;
+        ctx.fill();
+        ctx.clip();
+
+        // Lengüita rosa en la parte inferior de la boca
+        ctx.fillStyle = "#eb7aa4";
+        ctx.beginPath();
+        ctx.ellipse(1, 7, 7, 5, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 6. POSE ESPECIAL: SOSTENIENDO LA CARTA ARCOÍRIS (Sticker #2 y #5 al agarrar carta Holo)
+      if (isHoldingCard) {
+        ctx.save();
+        ctx.translate(-14, 15);
+        ctx.rotate(-0.22);
+
+        // Carta holográfica
+        const holoG = ctx.createLinearGradient(-13, -18, 13, 18);
+        holoG.addColorStop(0, "#ffe29f");
+        holoG.addColorStop(0.35, "#ffa99f");
+        holoG.addColorStop(0.7, "#a18cd1");
+        holoG.addColorStop(1, "#00F0B5");
+
+        ctx.fillStyle = holoG;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.roundRect(-13, -18, 26, 36, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-9, -14, 18, 28);
+        ctx.restore();
+
+        // Manita izquierda sosteniendo el borde de la carta
+        ctx.fillStyle = "#8a6eb8";
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.ellipse(-28, 16, 7.5, 9.5, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Bracito derecho cruzando frente al pecho para sostener la carta
+        ctx.fillStyle = "#8267b3";
+        ctx.beginPath();
+        ctx.moveTo(24, 6);
+        ctx.bezierCurveTo(14, 18, 0, 20, -4, 14);
+        ctx.bezierCurveTo(-7, 9, 4, 5, 18, 2);
+        ctx.stroke();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // DIBUJO DE CARTAS QUE CAEN
+    // =========================================================================
+    function drawCard(c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.angle);
+
+      const w = c.w;
+      const h = c.h;
+
+      ctx.fillStyle = "rgba(10, 8, 20, 0.4)";
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 3, -h / 2 + 4, w, h, 7);
+      ctx.fill();
+
+      if (c.type === "common") {
+        ctx.fillStyle = "#e2e8f0";
+      } else if (c.type === "gold") {
+        ctx.fillStyle = "#F2C94C";
+      } else if (c.type === "holo") {
+        const holoGrad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+        holoGrad.addColorStop(0, "#ff9a9e");
+        holoGrad.addColorStop(0.35, "#fad0c4");
+        holoGrad.addColorStop(0.7, "#a18cd1");
+        holoGrad.addColorStop(1, "#00F0B5");
+        ctx.fillStyle = holoGrad;
+      } else {
+        ctx.fillStyle = "#2b0f2e";
+      }
+
+      ctx.strokeStyle = c.type === "cursed" ? "#ff4d6d" : "#100e1c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      if (c.type === "cursed") {
+        ctx.fillStyle = "#4a154b";
+        ctx.beginPath();
+        ctx.roundRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 4);
+        ctx.fill();
+
+        ctx.strokeStyle = "#ff4d6d";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-8, -8); ctx.lineTo(8, 8);
+        ctx.moveTo(8, -8); ctx.lineTo(-8, 8);
+        ctx.stroke();
+      } else {
+        const innerGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+        if (c.type === "holo") {
+          innerGrad.addColorStop(0, "#00F0B5");
+          innerGrad.addColorStop(0.5, "#7B61FF");
+          innerGrad.addColorStop(1, "#ff758c");
+        } else if (c.type === "gold") {
+          innerGrad.addColorStop(0, "#7B61FF");
+          innerGrad.addColorStop(1, "#3b287a");
+        } else {
+          innerGrad.addColorStop(0, "#56CCF2");
+          innerGrad.addColorStop(1, "#2F80ED");
+        }
+
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 4);
+        ctx.fill();
+
+        // Estrella de 5 puntas
+        drawFivePointStar(0, 0, 5, c.type === "common" ? 7 : 9, 4, "#FFFFFF");
+      }
+
+      ctx.restore();
+    }
+
+    function drawFivePointStar(cx, cy, spikes, outerR, innerR, color) {
+      let rot = (Math.PI / 2) * 3;
+      let step = Math.PI / spikes;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += step;
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // LÓGICA DEL JUEGO Y PARTÍCULAS
+    // =========================================================================
+    function spawnCard() {
+      const rand = Math.random();
+      let type = "common";
+      let speed = (2.6 + Math.random() * 1.4) * difficulty;
+
+      if (rand < 0.22) {
+        type = "cursed";
+        speed *= 1.08;
+      } else if (rand < 0.32) {
+        type = "holo";
+        speed *= 1.25;
+      } else if (rand < 0.56) {
+        type = "gold";
+        speed *= 1.12;
+      }
+
+      cards.push({
+        x: 34 + Math.random() * (W - 68),
+        y: -40,
+        w: 36,
+        h: 50,
+        vy: speed,
+        angle: (Math.random() - 0.5) * 0.3,
+        vAngle: (Math.random() - 0.5) * 0.04,
+        type: type
+      });
+    }
+
+    function spawnBurst(x, y, color, isCursed) {
+      for (let i = 0; i < 12; i++) {
+        const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+        const spd = 2 + Math.random() * 4;
+        particles.push({
+          x: x,
+          y: y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 1,
+          life: 28 + Math.random() * 10,
+          maxLife: 38,
+          color: color,
+          isStar: !isCursed && i % 2 === 0
+        });
+      }
+    }
+
+    function addFloatingText(x, y, text, color) {
+      floatingTexts.push({ x, y, text, color, life: 42 });
+    }
+
+    function updateHUD() {
+      document.getElementById("scoreDisplay").innerText = score;
+      let hearts = "";
+      for (let i = 0; i < 3; i++) {
+        hearts += i < lives ? "💜" : "🖤";
+      }
+      document.getElementById("livesDisplay").innerText = hearts;
+
+      const badge = document.getElementById("comboBadge");
+      if (combo >= 2) {
+        badge.innerText = `COMBO x${combo} ★`;
+        badge.classList.add("visible");
+      } else {
+        badge.classList.remove("visible");
+      }
+    }
+
+    function startGame() {
+      score = 0;
+      lives = 3;
+      combo = 0;
+      shieldTimer = 0;
+      holoPoseTimer = 0;
+      difficulty = 1;
+      cards = [];
+      particles = [];
+      floatingTexts = [];
+      lumi.x = W / 2;
+      lumi.targetX = W / 2;
+      lumi.mood = "happy";
+      gameState = "PLAYING";
+
+      document.getElementById("startOverlay").classList.add("hidden");
+      document.getElementById("gameOverOverlay").classList.add("hidden");
+      updateHUD();
+    }
+
+    function triggerGameOver() {
+      gameState = "GAMEOVER";
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem("pv_lumi_best", String(bestScore));
+      }
+
+      document.getElementById("finalScore").innerText = score;
+      document.getElementById("bestScore").innerText = bestScore;
+
+      let rank = "Aprendiz de la Bóveda";
+      if (score >= 800) rank = "Leyenda Suprema Phantom Vault ★";
+      else if (score >= 450) rank = "Cazador de Ultra Raras";
+      else if (score >= 200) rank = "Guardián Espectral";
+      else if (score >= 80) rank = "Coleccionista Novato";
+
+      document.getElementById("rankLabel").innerText = "Rango: " + rank;
+      document.getElementById("gameOverOverlay").classList.remove("hidden");
+    }
+
+    function update() {
+      frameCount++;
+
+      if (gameState !== "PLAYING") return;
+
+      difficulty = 1 + Math.min(1.45, score / 650);
+
+      const keySpeed = 8.5;
+      if (keys.left) lumi.targetX = Math.max(54, lumi.targetX - keySpeed);
+      if (keys.right) lumi.targetX = Math.min(W - 54, lumi.targetX + keySpeed);
+
+      const dx = lumi.targetX - lumi.x;
+      lumi.x += dx * 0.24;
+      lumi.tilt = Math.max(-0.2, Math.min(0.2, dx * 0.011));
+
+      if (lumi.moodTimer > 0) {
+        lumi.moodTimer--;
+        if (lumi.moodTimer === 0) lumi.mood = "happy";
+      }
+
+      if (shieldTimer > 0) shieldTimer--;
+      if (holoPoseTimer > 0) holoPoseTimer--;
+
+      spawnTimer--;
+      if (spawnTimer <= 0) {
+        spawnCard();
+        spawnTimer = Math.max(22, Math.round(54 / difficulty));
+      }
+
+      for (let i = cards.length - 1; i >= 0; i--) {
+        const c = cards[i];
+        c.y += c.vy;
+        c.angle += c.vAngle;
+
+        const dist = Math.hypot(c.x - lumi.x, c.y - lumi.y);
+        if (dist < lumi.radius + 24) {
+          if (c.type === "cursed") {
+            if (shieldTimer > 0) {
+              shieldTimer = 0;
+              spawnBurst(c.x, c.y, "#00F0B5", false);
+              addFloatingText(c.x, c.y - 20, "¡ESCUDO!", "#00F0B5");
+            } else {
+              lives--;
+              combo = 0;
+              holoPoseTimer = 0;
+              lumi.mood = "hurt";
+              lumi.moodTimer = 35;
+              spawnBurst(c.x, c.y, "#ff4d6d", true);
+              addFloatingText(c.x, c.y - 20, "-1 💜", "#ff4d6d");
+              updateHUD();
+              if (lives <= 0) {
+                cards.splice(i, 1);
+                triggerGameOver();
+                return;
+              }
+            }
+          } else {
+            combo++;
+            const mult = Math.min(4, 1 + Math.floor(combo / 5));
+            let basePts = c.type === "holo" ? 50 : (c.type === "gold" ? 25 : 10);
+            let gained = basePts * mult;
+            score += gained;
+
+            if (c.type === "holo") {
+              shieldTimer = 240;
+              holoPoseTimer = 110;
+              addFloatingText(c.x, c.y - 36, "+ESCUDO ★", "#00F0B5");
+            }
+
+            lumi.mood = "ecstatic";
+            lumi.moodTimer = 24;
+            const burstColor = c.type === "holo" ? "#00F0B5" : (c.type === "gold" ? "#F2C94C" : "#56CCF2");
+            spawnBurst(c.x, c.y, burstColor, false);
+            addFloatingText(c.x, c.y - 16, `+${gained}`, burstColor);
+            updateHUD();
+          }
+          cards.splice(i, 1);
+          continue;
+        }
+
+        if (c.y > H + 50) {
+          if (c.type !== "cursed" && combo > 0) {
+            combo = 0;
+            updateHUD();
+          }
+          cards.splice(i, 1);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 1.2;
+        ft.life--;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      drawVaultBackground();
+
+      for (const c of cards) drawCard(c);
+
+      drawLumi(lumi.x, lumi.y);
+
+      for (const p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        if (p.isStar) {
+          drawFivePointStar(p.x, p.y, 5, 6, 3, p.color);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+        }
+        ctx.restore();
+      }
+
+      for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life / 15);
+        ctx.font = "900 18px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "#100e1c";
+        ctx.lineWidth = 4;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById("btnStart").addEventListener("click", startGame);
+    document.getElementById("btnRestart").addEventListener("click", startGame);
+    document.getElementById("btnShare").addEventListener("click", () => {
+      const txt = `👻★ ¡Hice ${score} puntos ayudando a Lumi en la Bóveda de Phantom Vault! ¿Quién supera mi récord? 👉 ${FACEBOOK_URL}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(showToast);
+      } else {
+        showToast();
+      }
+    });
+
+    function showToast() {
+      const t = document.getElementById("toast");
+      t.style.opacity = "1";
+      setTimeout(() => { t.style.opacity = "0"; }, 2000);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
