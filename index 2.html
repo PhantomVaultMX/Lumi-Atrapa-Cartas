@@ -263,7 +263,45 @@
       font-weight: 800;
       padding: 6px 12px;
       border-radius: 12px;
+      margin-bottom: 10px;
+    }
+
+    .promo-box {
+      background: linear-gradient(135deg, rgba(0, 240, 181, 0.16), rgba(123, 97, 255, 0.24));
+      border: 2.5px dashed #00F0B5;
+      border-radius: 14px;
+      padding: 10px 12px;
       margin-bottom: 14px;
+      display: none;
+    }
+
+    .promo-box.unlocked {
+      display: block;
+      animation: popIn 0.35s ease;
+    }
+
+    .promo-box p {
+      font-size: 12px;
+      color: #FFFFFF;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .promo-code {
+      display: inline-block;
+      background: #00F0B5;
+      color: #181828;
+      font-weight: 900;
+      font-size: 16px;
+      padding: 3px 12px;
+      border-radius: 8px;
+      border: 2px solid #100e1c;
+      letter-spacing: 1px;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
     }
 
     #toast {
@@ -299,7 +337,7 @@
       <div class="card-panel">
         <div class="brand-tag">★ Phantom Vault ★</div>
         <h1>Lumi: <span>Lluvia de Cartas</span></h1>
-        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas que caen en la bóveda y esquivar las cartas malditas.</p>
+        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas en la bóveda. ¡Llega a <strong>1,000 pts</strong> para desbloquear el Cofre Secreto!</p>
 
         <div class="legend-grid">
           <div class="legend-item"><div class="dot" style="background:#56CCF2;"></div>Común +10</div>
@@ -329,6 +367,11 @@
         </div>
         <div class="rank-pill" id="rankLabel">Rango: Aprendiz de la Bóveda</div>
 
+        <div class="promo-box" id="promoBox">
+          <p>★ ¡COFRE SECRETO DESBLOQUEADO! ★<br>Mándanos captura por inbox en Facebook para reclamarlo:</p>
+          <span class="promo-code">LUMI10</span>
+        </div>
+
         <button class="btn btn-primary" id="btnRestart">↻ Jugar de Nuevo</button>
         <a class="btn btn-fb" id="btnFbEnd" href="https://www.facebook.com/profile.php?id=61595889840747" target="_blank" rel="noopener">Síguenos en Facebook</a>
         <button class="btn btn-secondary" id="btnShare">📋 Copiar Puntaje para Comentar</button>
@@ -340,6 +383,7 @@
 
   <script>
     const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61595889840747";
+    const SECRET_GOAL = 1000;
 
     document.getElementById("btnFbStart").href = FACEBOOK_URL;
     document.getElementById("btnFbEnd").href = FACEBOOK_URL;
@@ -372,6 +416,7 @@
     let combo = 0;
     let shieldTimer = 0;
     let holoPoseTimer = 0;
+    let bossMode = false;
     let frameCount = 0;
     let spawnTimer = 0;
     let difficulty = 1;
@@ -485,7 +530,7 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#7B61FF";
+      ctx.fillStyle = bossMode ? "#00F0B5" : "#7B61FF";
       ctx.beginPath();
       ctx.arc(0, 0, vaultR * 0.11, 0, Math.PI * 2);
       ctx.fill();
@@ -505,14 +550,14 @@
       ctx.lineTo(W, floorY);
       ctx.stroke();
 
-      drawMiniChest(12, floorY - 26, false);
-      drawMiniChest(W - 58, floorY - 26, true);
+      drawMiniChest(12, floorY - 26, false, bossMode);
+      drawMiniChest(W - 58, floorY - 26, true, bossMode);
     }
 
     function drawTorch(x, y) {
       const flicker = Math.sin(frameCount * 0.22 + x) * 2.5;
       const glow = ctx.createRadialGradient(x, y - 14, 2, x, y - 14, 46 + flicker);
-      glow.addColorStop(0, "rgba(255, 200, 87, 0.35)");
+      glow.addColorStop(0, bossMode ? "rgba(0, 240, 181, 0.38)" : "rgba(255, 200, 87, 0.35)");
       glow.addColorStop(1, "rgba(255, 200, 87, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
@@ -527,7 +572,7 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#FF8C42";
+      ctx.fillStyle = bossMode ? "#00F0B5" : "#FF8C42";
       ctx.beginPath();
       ctx.moveTo(x - 9, y);
       ctx.quadraticCurveTo(x - 10, y - 18, x + flicker * 0.5, y - 28 - flicker);
@@ -536,7 +581,7 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#FFE66D";
+      ctx.fillStyle = bossMode ? "#FFFFFF" : "#FFE66D";
       ctx.beginPath();
       ctx.moveTo(x - 4, y - 1);
       ctx.quadraticCurveTo(x - 5, y - 11, x, y - 17 - flicker * 0.5);
@@ -545,24 +590,43 @@
       ctx.fill();
     }
 
-    function drawMiniChest(x, y, flip) {
+    function drawMiniChest(x, y, flip, isOpen) {
       ctx.save();
       ctx.translate(x + 23, y + 14);
       if (flip) ctx.scale(-1, 1);
+
+      if (isOpen) {
+        const g = ctx.createRadialGradient(0, -10, 2, 0, -10, 32);
+        g.addColorStop(0, "rgba(0, 240, 181, 0.85)");
+        g.addColorStop(1, "rgba(0, 240, 181, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, -10, 32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.fillStyle = "#7a4e3a";
       ctx.strokeStyle = "#120f24";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(-22, -12, 44, 26, 5);
+      ctx.roundRect(-22, isOpen ? -6 : -12, 44, isOpen ? 20 : 26, 5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.strokeStyle = "#F2C94C";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-18, -8, 36, 18);
+      if (isOpen) {
+        ctx.fillStyle = "#5c3929";
+        ctx.beginPath();
+        ctx.roundRect(-22, -18, 44, 10, 4);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = "#F2C94C";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-18, -8, 36, 18);
 
-      ctx.fillStyle = "#F2C94C";
-      ctx.fillRect(-4, -3, 8, 8);
+        ctx.fillStyle = "#F2C94C";
+        ctx.fillRect(-4, -3, 8, 8);
+      }
       ctx.restore();
     }
 
@@ -584,7 +648,7 @@
     }
 
     // =========================================================================
-    // DIBUJO DE LUMI ESTILIZADO (Más alto, esbelto, brazos fluidos y boca limpia)
+    // DIBUJO DE LUMI ESTILIZADO + LENTES DE JEFE FINAL AL DESBLOQUEAR COFRE
     // =========================================================================
     function drawLumi(x, y) {
       const bob = Math.sin(frameCount * 0.13) * 4.5;
@@ -595,8 +659,6 @@
       ctx.save();
       ctx.translate(x, y + bob);
       ctx.rotate(lumi.tilt);
-
-      // Proporción esbelta: un poco más alto y menos ancho
       ctx.scale(0.95, 1.14);
 
       if (shieldTimer > 0) {
@@ -615,7 +677,6 @@
       ctx.lineCap = "round";
 
       // 1. CUERNITOS CURVOS HACIA ADENTRO
-      // Izquierdo
       ctx.save();
       ctx.fillStyle = "#8a6eb8";
       ctx.strokeStyle = outline;
@@ -641,7 +702,6 @@
       ctx.stroke();
       ctx.restore();
 
-      // Derecho
       ctx.save();
       ctx.fillStyle = "#8a6eb8";
       ctx.strokeStyle = outline;
@@ -667,9 +727,8 @@
       ctx.stroke();
       ctx.restore();
 
-      // 2. BRACITOS INTEGRADOS (Naciendo suave de los hombros hacia arriba, sin parecer óvalos pegados)
+      // 2. BRACITOS INTEGRADOS
       if (!isHoldingCard) {
-        // Brazo izquierdo
         ctx.save();
         ctx.translate(-25, -8);
         const angIzq = isCelebrating ? (-0.42 + wave) : (-0.12 + wave * 0.7);
@@ -685,7 +744,6 @@
         ctx.fill();
         ctx.restore();
 
-        // Brazo derecho
         ctx.save();
         ctx.translate(25, -8);
         const angDer = isCelebrating ? (0.42 - wave) : (0.28 - wave * 0.8);
@@ -718,7 +776,6 @@
       ctx.fill();
       ctx.clip();
 
-      // Sombra lateral derecha (cel-shading)
       ctx.fillStyle = "#694d99";
       ctx.beginPath();
       ctx.moveTo(14, -55);
@@ -731,7 +788,6 @@
       ctx.closePath();
       ctx.fill();
 
-      // Luz suave izquierda
       ctx.strokeStyle = "#a58cd4";
       ctx.lineWidth = 3.8;
       ctx.beginPath();
@@ -739,7 +795,6 @@
       ctx.bezierCurveTo(-23, -41, -26, -20, -26, 4);
       ctx.stroke();
 
-      // Espirales lavanda
       drawSpiral(0, -37, 8.5, "#b59be3", 3.1);
       drawSpiral(-11, 34, 11.5, "#b59be3", 3.3);
       drawSpiral(13, 37, 9.5, "#9c7fd1", 3);
@@ -747,7 +802,6 @@
 
       ctx.restore();
 
-      // Contorno negro del cuerpo
       ctx.strokeStyle = outline;
       ctx.lineWidth = 4.3;
       ctx.beginPath();
@@ -761,8 +815,34 @@
       ctx.closePath();
       ctx.stroke();
 
-      // 4. OJOS Y BOQUITA LIMPIA
-      if (lumi.mood === "hurt") {
+      // 4. OJOS / LENTES DE JEFE FINAL
+      if (bossMode && lumi.mood !== "hurt") {
+        ctx.save();
+        ctx.fillStyle = "#100e1c";
+        ctx.strokeStyle = "#00F0B5";
+        ctx.lineWidth = 2.2;
+
+        ctx.beginPath();
+        ctx.roundRect(-26, -21, 22, 13, [2, 2, 7, 7]);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.roundRect(4, -21, 22, 13, [2, 2, 7, 7]);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#100e1c";
+        ctx.fillRect(-5, -19, 10, 4);
+
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-21, -18); ctx.lineTo(-15, -11);
+        ctx.moveTo(9, -18); ctx.lineTo(15, -11);
+        ctx.stroke();
+        ctx.restore();
+      } else if (lumi.mood === "hurt") {
         ctx.strokeStyle = outline;
         ctx.lineWidth = 3.6;
         ctx.beginPath();
@@ -861,9 +941,6 @@
       ctx.restore();
     }
 
-    // =========================================================================
-    // DIBUJO DE CARTAS QUE CAEN
-    // =========================================================================
     function drawCard(c) {
       ctx.save();
       ctx.translate(c.x, c.y);
@@ -1001,7 +1078,7 @@
     }
 
     function addFloatingText(x, y, text, color) {
-      floatingTexts.push({ x, y, text, color, life: 42 });
+      floatingTexts.push({ x, y, text, color, life: 45 });
     }
 
     function updateHUD() {
@@ -1027,6 +1104,7 @@
       combo = 0;
       shieldTimer = 0;
       holoPoseTimer = 0;
+      bossMode = false;
       difficulty = 1;
       cards = [];
       particles = [];
@@ -1038,6 +1116,7 @@
 
       document.getElementById("startOverlay").classList.add("hidden");
       document.getElementById("gameOverOverlay").classList.add("hidden");
+      document.getElementById("promoBox").classList.remove("unlocked");
       updateHUD();
     }
 
@@ -1052,12 +1131,20 @@
       document.getElementById("bestScore").innerText = bestScore;
 
       let rank = "Aprendiz de la Bóveda";
-      if (score >= 800) rank = "Leyenda Suprema Phantom Vault ★";
+      if (score >= SECRET_GOAL) rank = "Jefe Supremo de la Bóveda ★";
       else if (score >= 450) rank = "Cazador de Ultra Raras";
       else if (score >= 200) rank = "Guardián Espectral";
       else if (score >= 80) rank = "Coleccionista Novato";
 
       document.getElementById("rankLabel").innerText = "Rango: " + rank;
+
+      const promoBox = document.getElementById("promoBox");
+      if (score >= SECRET_GOAL || bossMode) {
+        promoBox.classList.add("unlocked");
+      } else {
+        promoBox.classList.remove("unlocked");
+      }
+
       document.getElementById("gameOverOverlay").classList.remove("hidden");
     }
 
@@ -1123,6 +1210,14 @@
             let basePts = c.type === "holo" ? 50 : (c.type === "gold" ? 25 : 10);
             let gained = basePts * mult;
             score += gained;
+
+            if (!bossMode && score >= SECRET_GOAL) {
+              bossMode = true;
+              spawnBurst(lumi.x, lumi.y - 20, "#00F0B5", false);
+              spawnBurst(35, H - 70, "#F2C94C", false);
+              spawnBurst(W - 35, H - 70, "#F2C94C", false);
+              addFloatingText(W / 2, H * 0.35, "¡COFRE SECRETO ABIERTO! ★", "#00F0B5");
+            }
 
             if (c.type === "holo") {
               shieldTimer = 240;
@@ -1210,7 +1305,8 @@
     document.getElementById("btnStart").addEventListener("click", startGame);
     document.getElementById("btnRestart").addEventListener("click", startGame);
     document.getElementById("btnShare").addEventListener("click", () => {
-      const txt = `👻★ ¡Hice ${score} puntos ayudando a Lumi en la Bóveda de Phantom Vault! ¿Quién supera mi récord? 👉 ${FACEBOOK_URL}`;
+      const bonusTxt = bossMode ? " y desbloqueé el Cofre Secreto (LUMI10)" : "";
+      const txt = `👻★ ¡Hice ${score} puntos ayudando a Lumi en la Bóveda de Phantom Vault${bonusTxt}! ¿Quién supera mi récord? 👉 ${FACEBOOK_URL}`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(showToast);
       } else {
