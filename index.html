@@ -388,9 +388,6 @@
     document.getElementById("btnFbStart").href = FACEBOOK_URL;
     document.getElementById("btnFbEnd").href = FACEBOOK_URL;
 
-    // =========================================================================
-    // CARGA DE SPRITES PNG EN SECUENCIA PARA LUMI
-    // =========================================================================
     const spriteFiles = {
       idle1: "lumi-idle-1.png",
       idle2: "lumi-idle-2.png",
@@ -404,7 +401,7 @@
       const img = new Image();
       img.loaded = false;
       img.onload = () => { img.loaded = true; };
-      img.src = src + "?v=1";
+      img.src = src + "?v=2";
       sprites[key] = img;
     }
 
@@ -668,9 +665,6 @@
       ctx.restore();
     }
 
-    // =========================================================================
-    // RENDERIZADO DE LUMI POR SECUENCIA DE PNG
-    // =========================================================================
     function getActiveLumiSprite() {
       if (lumi.mood === "hurt") {
         if (sprites.hurt && sprites.hurt.loaded) return sprites.hurt;
@@ -682,7 +676,6 @@
       if ((lumi.mood === "happy" || combo >= 3) && sprites.happy && sprites.happy.loaded) {
         return sprites.happy;
       }
-      // Alternancia suave en secuencia entre idle1 e idle2 cada ~28 frames
       const useFrame2 = Math.floor(frameCount / 28) % 2 === 1;
       if (useFrame2 && sprites.idle2 && sprites.idle2.loaded) return sprites.idle2;
       if (sprites.idle1 && sprites.idle1.loaded) return sprites.idle1;
@@ -698,17 +691,14 @@
       ctx.translate(x + shakeX, y + bob);
       ctx.rotate(lumi.tilt);
 
-      // Squash & Stretch suave al atrapar cartas
       lumi.squash += (1 - lumi.squash) * 0.18;
       ctx.scale(2 - lumi.squash, lumi.squash);
 
-      // Sombra flotante debajo de Lumi
       ctx.fillStyle = "rgba(10, 8, 22, 0.35)";
       ctx.beginPath();
       ctx.ellipse(0, 52 - bob * 0.5, 32, 9, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Aura de escudo menta
       if (shieldTimer > 0) {
         ctx.save();
         ctx.strokeStyle = "#00F0B5";
@@ -723,8 +713,7 @@
       const activeImg = getActiveLumiSprite();
 
       if (activeImg) {
-        // Mantiene la proporción exacta del PNG sin deformarlo
-        const targetHeight = 114;
+        const targetHeight = 116;
         const aspect = activeImg.naturalWidth / (activeImg.naturalHeight || 1);
         const drawH = targetHeight;
         const drawW = targetHeight * aspect;
@@ -736,7 +725,6 @@
         ctx.drawImage(activeImg, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.filter = "none";
       } else {
-        // Respaldo vectorial limpio mientras subes los PNG al repositorio
         ctx.fillStyle = "#8267b3";
         ctx.strokeStyle = "#110d1a";
         ctx.lineWidth = 4;
@@ -744,14 +732,8 @@
         ctx.arc(0, 0, 36, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "800 11px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("SUBE PNG", 0, 4);
       }
 
-      // Lentes de jefe final al llegar a 1,000 pts (encima del PNG)
       if (bossMode && lumi.mood !== "hurt") {
         ctx.save();
         ctx.fillStyle = "#100e1c";
