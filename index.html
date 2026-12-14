@@ -1131,3 +1131,47 @@
   </script>
 </body>
 </html>
+let lastTime = 0;
+
+// Velocidades expresadas como porcentaje de la altura de la pantalla por segundo.
+// 0.45 significa que la carta tarda ~2.2 segundos en cruzar toda la pantalla verticalmente.
+const VELOCIDAD_BASE_RELATIVA = 0.45; 
+
+function gameLoop(timestamp) {
+  // 1. Inicializar lastTime en el primer fotograma
+  if (!lastTime) lastTime = timestamp;
+
+  // 2. Calcular Delta Time en segundos (timestamp viene en milisegundos)
+  let dt = (timestamp - lastTime) / 1000;
+  lastTime = timestamp;
+
+  // 3. Tope de seguridad (Clamping): si Safari pausa el hilo al bajar notificaciones,
+  // evita que dt sea enorme y las cartas aparezcan de golpe abajo.
+  if (dt > 0.1) dt = 0.1;
+
+  // 4. Actualizar lógica pasando dt
+  actualizarCartas(dt);
+  dibujarEscena();
+
+  requestAnimationFrame(gameLoop);
+}
+
+function actualizarCartas(dt) {
+  // Calculamos los píxeles exactos a mover en este frame según el alto real del canvas
+  const velocidadEnPixeles = canvas.height * VELOCIDAD_BASE_RELATIVA;
+
+  for (let i = cartas.length - 1; i >= 0; i--) {
+    const carta = cartas[i];
+
+    // Multiplicamos por el multiplicador individual de la carta (ej. 1.0 normal, 1.5 rara) y por dt
+    carta.y += velocidadEnPixeles * (carta.multiplicador || 1) * dt;
+
+    // Verificar si salió de la pantalla
+    if (carta.y > canvas.height) {
+      cartas.splice(i, 1);
+    }
+  }
+}
+
+// Iniciar el juego siempre con requestAnimationFrame para recibir el primer timestamp
+requestAnimationFrame(gameLoop);
