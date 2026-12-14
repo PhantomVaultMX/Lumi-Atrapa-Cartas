@@ -344,7 +344,7 @@
       <div class="card-panel">
         <div class="brand-tag">★ Phantom Vault ★</div>
         <h1>Lumi: <span>Lluvia de Cartas</span></h1>
-        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas en la bóveda. ¡Llega a <strong>10,000 pts</strong> para desbloquear el Cofre Secreto y activa el <strong>Modo Sobrecarga</strong> cada 15K!</p>
+        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas. ¡Atrapa corazones cada <strong>5K</strong>, abre el Cofre Secreto a los <strong>10K</strong> y activa el <strong>Modo Sobrecarga</strong> cada <strong>15K</strong>!</p>
 
         <div class="legend-grid">
           <div class="legend-item"><div class="dot" style="background:#56CCF2;"></div>Común +50</div>
@@ -392,6 +392,8 @@
     const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61595889840747";
     const SECRET_GOAL = 10000;
     const CHALLENGE_STEP = 15000;
+    const LIFE_STEP = 5000;
+    const MAX_LIVES = 3;
 
     document.getElementById("btnFbStart").href = FACEBOOK_URL;
     document.getElementById("btnFbEnd").href = FACEBOOK_URL;
@@ -409,7 +411,7 @@
       const img = new Image();
       img.loaded = false;
       img.onload = () => { img.loaded = true; };
-      img.src = src + "?v=3";
+      img.src = src + "?v=4";
       sprites[key] = img;
     }
 
@@ -437,12 +439,13 @@
     let gameState = "START";
     let score = 0;
     let bestScore = parseInt(localStorage.getItem("pv_lumi_best") || "0", 10);
-    let lives = 3;
+    let lives = MAX_LIVES;
     let combo = 0;
     let shieldTimer = 0;
     let cardPoseTimer = 0;
     let overdriveTimer = 0;
     let nextChallengeScore = CHALLENGE_STEP;
+    let nextLifeScore = LIFE_STEP;
     let vaultLevel = 1;
     let bossMode = false;
     let animTime = 0;
@@ -770,7 +773,6 @@
         ctx.stroke();
       }
 
-      /* Corona flotante en Modo Sobrecarga */
       if (overdriveTimer > 0) {
         ctx.save();
         ctx.translate(0, -64 + Math.sin(animTime * 10) * 3);
@@ -794,7 +796,56 @@
       ctx.restore();
     }
 
+    function drawHeartShape(cx, cy, size, fill, stroke) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.35);
+      ctx.bezierCurveTo(-size * 0.65, -size * 0.25, -size * 0.35, -size * 0.75, 0, -size * 0.3);
+      ctx.bezierCurveTo(size * 0.35, -size * 0.75, size * 0.65, -size * 0.25, 0, size * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function drawCard(c) {
+      /* Halo de advertencia y flechas para cartas malditas oscilantes */
+      if (c.type === "cursed" && c.swayAmp > 0) {
+        ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(animTime * 16);
+        const warnGlow = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, 36);
+        warnGlow.addColorStop(0, `rgba(255, 77, 109, ${0.38 + pulse * 0.28})`);
+        warnGlow.addColorStop(1, "rgba(255, 77, 109, 0)");
+        ctx.fillStyle = warnGlow;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 36, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ff4d6d";
+        ctx.font = "900 12px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("◀  ▶", c.x, c.y - c.h / 2 - 6);
+        ctx.restore();
+      }
+
+      /* Halo menta pulsante para cartas de vida extra */
+      if (c.type === "heart") {
+        ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(animTime * 10);
+        const heartGlow = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, 36);
+        heartGlow.addColorStop(0, `rgba(0, 240, 181, ${0.42 + pulse * 0.28})`);
+        heartGlow.addColorStop(1, "rgba(0, 240, 181, 0)");
+        ctx.fillStyle = heartGlow;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.rotate(c.angle);
@@ -818,30 +869,47 @@
         holoGrad.addColorStop(0.7, "#a18cd1");
         holoGrad.addColorStop(1, "#00F0B5");
         ctx.fillStyle = holoGrad;
+      } else if (c.type === "heart") {
+        ctx.fillStyle = "#00F0B5";
       } else {
-        ctx.fillStyle = "#2b0f2e";
+        ctx.fillStyle = c.swayAmp > 0 ? "#4a081c" : "#2b0f2e";
       }
 
-      ctx.strokeStyle = c.type === "cursed" ? "#ff4d6d" : "#100e1c";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = c.type === "cursed" ? "#ff4d6d" : (c.type === "heart" ? "#FFFFFF" : "#100e1c");
+      ctx.lineWidth = (c.type === "cursed" && c.swayAmp > 0) || c.type === "heart" ? 3.5 : 3;
       ctx.beginPath();
       ctx.roundRect(-w / 2, -h / 2, w, h, 7);
       ctx.fill();
       ctx.stroke();
 
       if (c.type === "cursed") {
-        ctx.fillStyle = "#4a154b";
+        ctx.fillStyle = c.swayAmp > 0 ? "#7a102f" : "#4a154b";
         ctx.beginPath();
         ctx.roundRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 4);
         ctx.fill();
 
-        ctx.strokeStyle = "#ff4d6d";
-        ctx.lineWidth = 3.5;
-        ctx.lineCap = "round";
+        if (c.swayAmp > 0) {
+          ctx.fillStyle = "#ffccd5";
+          ctx.font = "900 22px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", 0, 1);
+        } else {
+          ctx.strokeStyle = "#ff4d6d";
+          ctx.lineWidth = 3.5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-8, -8); ctx.lineTo(8, 8);
+          ctx.moveTo(8, -8); ctx.lineTo(-8, 8);
+          ctx.stroke();
+        }
+      } else if (c.type === "heart") {
+        ctx.fillStyle = "#181828";
         ctx.beginPath();
-        ctx.moveTo(-8, -8); ctx.lineTo(8, 8);
-        ctx.moveTo(8, -8); ctx.lineTo(-8, 8);
-        ctx.stroke();
+        ctx.roundRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 4);
+        ctx.fill();
+
+        drawHeartShape(0, 3, 22, "#7B61FF", "#FFFFFF");
       } else {
         const innerGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
         if (c.type === "holo") {
@@ -885,22 +953,36 @@
       ctx.restore();
     }
 
+    function spawnHeartCard() {
+      const startX = 48 + Math.random() * (W - 96);
+      cards.push({
+        x: startX,
+        baseX: startX,
+        y: -45,
+        w: 38,
+        h: 52,
+        speedMult: 0.34,
+        swayAmp: 0,
+        swayPhase: 0,
+        angle: 0,
+        vAngle: 0,
+        type: "heart"
+      });
+    }
+
     function spawnCard() {
       const rand = Math.random();
       let type = "common";
-      /* Multiplicador relativo a la altura de la pantalla por segundo */
       let speedMult = (0.36 + Math.random() * 0.16) * difficulty;
       let swayAmp = 0;
 
       if (overdriveTimer > 0) {
-        /* Durante Modo Sobrecarga solo caen cartas buenas en ráfaga */
         type = rand < 0.35 ? "holo" : (rand < 0.75 ? "gold" : "common");
         speedMult *= 1.18;
       } else {
         if (rand < 0.22) {
           type = "cursed";
           speedMult *= 1.08;
-          /* A partir del nivel 2 (15K+) las cartas malditas oscilan suavemente */
           if (vaultLevel >= 2) swayAmp = W * 0.14;
         } else if (rand < 0.32) {
           type = "holo";
@@ -952,7 +1034,7 @@
     function updateHUD() {
       document.getElementById("scoreDisplay").innerText = score;
       let hearts = "";
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < MAX_LIVES; i++) {
         hearts += i < lives ? "💜" : "🖤";
       }
       document.getElementById("livesDisplay").innerText = hearts;
@@ -972,12 +1054,13 @@
 
     function startGame() {
       score = 0;
-      lives = 3;
+      lives = MAX_LIVES;
       combo = 0;
       shieldTimer = 0;
       cardPoseTimer = 0;
       overdriveTimer = 0;
       nextChallengeScore = CHALLENGE_STEP;
+      nextLifeScore = LIFE_STEP;
       vaultLevel = 1;
       bossMode = false;
       difficulty = 1;
@@ -1035,7 +1118,6 @@
 
       difficulty = 1 + Math.min(1.65, score / 8500);
 
-      /* Movimiento de teclado independiente de FPS */
       const keySpeed = W * 1.25;
       if (keys.left) lumi.targetX = Math.max(58, lumi.targetX - keySpeed * dt);
       if (keys.right) lumi.targetX = Math.min(W - 58, lumi.targetX + keySpeed * dt);
@@ -1059,7 +1141,6 @@
         updateHUD();
       }
 
-      /* Generación de cartas basada en tiempo real */
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnCard();
@@ -1072,12 +1153,10 @@
         c.y += H * c.speedMult * dt;
         c.angle += c.vAngle * dt;
 
-        /* Oscilación horizontal para cartas malditas en niveles altos */
         if (c.swayAmp > 0) {
           c.x = Math.max(28, Math.min(W - 28, c.baseX + Math.sin(animTime * 3.5 + c.swayPhase) * c.swayAmp));
         }
 
-        /* Imán de cartas buenas durante el Modo Sobrecarga */
         if (overdriveTimer > 0 && c.type !== "cursed") {
           const pullDx = lumi.x - c.x;
           const pullDy = lumi.y - c.y;
@@ -1111,6 +1190,20 @@
                 return;
               }
             }
+          } else if (c.type === "heart") {
+            lumi.mood = "happy";
+            lumi.moodTimer = 0.65;
+            lumi.squash = 1.2;
+            spawnBurst(c.x, c.y, "#00F0B5", false);
+            spawnBurst(c.x, c.y, "#7B61FF", false);
+            if (lives < MAX_LIVES) {
+              lives++;
+              addFloatingText(c.x, c.y - 20, "+1 💜 VIDA ★", "#00F0B5");
+            } else {
+              score += 500;
+              addFloatingText(c.x, c.y - 20, "VIDAS LLENAS +500 ★", "#F2C94C");
+            }
+            updateHUD();
           } else {
             combo++;
             const mult = Math.min(4, 1 + Math.floor(combo / 5));
@@ -1118,6 +1211,13 @@
             let basePts = c.type === "holo" ? 250 : (c.type === "gold" ? 120 : 50);
             let gained = basePts * mult * overdriveMult;
             score += gained;
+
+            /* Soltar un corazón de vida cada 5,000 puntos */
+            if (score >= nextLifeScore) {
+              nextLifeScore += LIFE_STEP;
+              spawnHeartCard();
+              addFloatingText(W / 2, H * 0.22, "¡CORAZÓN EN CAMINO! 💜", "#00F0B5");
+            }
 
             if (!bossMode && score >= SECRET_GOAL) {
               bossMode = true;
@@ -1132,7 +1232,6 @@
               vaultLevel++;
               nextChallengeScore += CHALLENGE_STEP;
               overdriveTimer = 8.0;
-              if (lives < 3) lives++;
               spawnBurst(lumi.x, lumi.y - 25, "#00F0B5", false);
               spawnBurst(lumi.x, lumi.y - 25, "#F2C94C", false);
               addFloatingText(W / 2, H * 0.28, `¡NIVEL ${vaultLevel}: SOBRECARGA! ★`, "#F2C94C");
@@ -1159,7 +1258,8 @@
         }
 
         if (c.y > H + 50) {
-          if (c.type !== "cursed" && combo > 0) {
+          /* Dejar pasar cartas malditas o corazones no rompe el combo */
+          if (c.type !== "cursed" && c.type !== "heart" && combo > 0) {
             combo = 0;
             updateHUD();
           }
@@ -1223,7 +1323,6 @@
       let dt = (timestamp - lastTimestamp) / 1000;
       lastTimestamp = timestamp;
 
-      /* Tope de seguridad si el usuario cambia de pestaña o baja notificaciones */
       if (dt > 0.1) dt = 0.1;
 
       update(dt);
