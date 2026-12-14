@@ -91,11 +91,18 @@
       transition: opacity 0.2s, transform 0.2s;
       pointer-events: none;
       z-index: 5;
+      white-space: nowrap;
     }
 
     .combo-badge.visible {
       opacity: 1;
       transform: translateX(-50%) scale(1.05);
+    }
+
+    .combo-badge.overdrive {
+      background: #F2C94C;
+      color: #100e1c;
+      box-shadow: 0 0 14px rgba(0, 240, 181, 0.85);
     }
 
     .overlay {
@@ -337,7 +344,7 @@
       <div class="card-panel">
         <div class="brand-tag">★ Phantom Vault ★</div>
         <h1>Lumi: <span>Lluvia de Cartas</span></h1>
-        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas en la bóveda. ¡Llega a <strong>10,000 pts</strong> para desbloquear el Cofre Secreto!</p>
+        <p class="desc">Desliza tu dedo (o usa ← →) para ayudar a Lumi a atrapar las cartas en la bóveda. ¡Llega a <strong>10,000 pts</strong> para desbloquear el Cofre Secreto y activa el <strong>Modo Sobrecarga</strong> cada 15K!</p>
 
         <div class="legend-grid">
           <div class="legend-item"><div class="dot" style="background:#56CCF2;"></div>Común +50</div>
@@ -384,6 +391,7 @@
   <script>
     const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61595889840747";
     const SECRET_GOAL = 10000;
+    const CHALLENGE_STEP = 15000;
 
     document.getElementById("btnFbStart").href = FACEBOOK_URL;
     document.getElementById("btnFbEnd").href = FACEBOOK_URL;
@@ -433,10 +441,14 @@
     let combo = 0;
     let shieldTimer = 0;
     let cardPoseTimer = 0;
+    let overdriveTimer = 0;
+    let nextChallengeScore = CHALLENGE_STEP;
+    let vaultLevel = 1;
     let bossMode = false;
-    let frameCount = 0;
+    let animTime = 0;
     let spawnTimer = 0;
     let difficulty = 1;
+    let lastTimestamp = 0;
 
     const lumi = {
       x: 200,
@@ -492,9 +504,15 @@
 
     function drawVaultBackground() {
       const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      bgGrad.addColorStop(0, "#1c1833");
-      bgGrad.addColorStop(0.65, "#282247");
-      bgGrad.addColorStop(1, "#181828");
+      if (overdriveTimer > 0) {
+        bgGrad.addColorStop(0, "#12262b");
+        bgGrad.addColorStop(0.65, "#1f2247");
+        bgGrad.addColorStop(1, "#181828");
+      } else {
+        bgGrad.addColorStop(0, "#1c1833");
+        bgGrad.addColorStop(0.65, "#282247");
+        bgGrad.addColorStop(1, "#181828");
+      }
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
@@ -554,7 +572,7 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = bossMode ? "#00F0B5" : "#7B61FF";
+      ctx.fillStyle = (bossMode || overdriveTimer > 0) ? "#00F0B5" : "#7B61FF";
       ctx.beginPath();
       ctx.arc(0, 0, vaultR * 0.11, 0, Math.PI * 2);
       ctx.fill();
@@ -579,9 +597,10 @@
     }
 
     function drawTorch(x, y) {
-      const flicker = Math.sin(frameCount * 0.22 + x) * 2.5;
+      const flicker = Math.sin(animTime * 13.2 + x) * 2.5;
+      const isMintFlame = bossMode || overdriveTimer > 0;
       const glow = ctx.createRadialGradient(x, y - 14, 2, x, y - 14, 46 + flicker);
-      glow.addColorStop(0, bossMode ? "rgba(0, 240, 181, 0.38)" : "rgba(255, 200, 87, 0.35)");
+      glow.addColorStop(0, isMintFlame ? "rgba(0, 240, 181, 0.38)" : "rgba(255, 200, 87, 0.35)");
       glow.addColorStop(1, "rgba(255, 200, 87, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
@@ -596,7 +615,7 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = bossMode ? "#00F0B5" : "#FF8C42";
+      ctx.fillStyle = isMintFlame ? "#00F0B5" : "#FF8C42";
       ctx.beginPath();
       ctx.moveTo(x - 9, y);
       ctx.quadraticCurveTo(x - 10, y - 18, x + flicker * 0.5, y - 28 - flicker);
@@ -605,7 +624,7 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = bossMode ? "#FFFFFF" : "#FFE66D";
+      ctx.fillStyle = isMintFlame ? "#FFFFFF" : "#FFE66D";
       ctx.beginPath();
       ctx.moveTo(x - 4, y - 1);
       ctx.quadraticCurveTo(x - 5, y - 11, x, y - 17 - flicker * 0.5);
@@ -679,10 +698,10 @@
       if (cardPoseTimer > 0 && sprites.card && sprites.card.loaded) {
         return sprites.card;
       }
-      if ((lumi.mood === "happy" || combo >= 3) && sprites.happy && sprites.happy.loaded) {
+      if ((lumi.mood === "happy" || combo >= 3 || overdriveTimer > 0) && sprites.happy && sprites.happy.loaded) {
         return sprites.happy;
       }
-      const useFrame2 = Math.floor(frameCount / 28) % 2 === 1;
+      const useFrame2 = Math.floor(animTime * 2.1) % 2 === 1;
       if (useFrame2 && sprites.idle2 && sprites.idle2.loaded) return sprites.idle2;
       if (sprites.idle1 && sprites.idle1.loaded) return sprites.idle1;
       if (sprites.idle2 && sprites.idle2.loaded) return sprites.idle2;
@@ -690,14 +709,13 @@
     }
 
     function drawLumi(x, y) {
-      const bob = Math.sin(frameCount * 0.14) * 4.5;
-      const shakeX = (lumi.mood === "hurt") ? Math.sin(frameCount * 1.1) * 5 : 0;
+      const bob = Math.sin(animTime * 8.4) * 4.5;
+      const shakeX = (lumi.mood === "hurt") ? Math.sin(animTime * 66) * 5 : 0;
 
       ctx.save();
       ctx.translate(x + shakeX, y + bob);
       ctx.rotate(lumi.tilt);
 
-      lumi.squash += (1 - lumi.squash) * 0.18;
       ctx.scale(2 - lumi.squash, lumi.squash);
 
       ctx.fillStyle = "rgba(10, 8, 22, 0.35)";
@@ -705,13 +723,23 @@
       ctx.ellipse(0, 52 - bob * 0.5, 32, 9, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (shieldTimer > 0) {
+      if (overdriveTimer > 0) {
+        const aura = ctx.createRadialGradient(0, 0, 12, 0, 0, 74);
+        aura.addColorStop(0, "rgba(0, 240, 181, 0.55)");
+        aura.addColorStop(1, "rgba(0, 240, 181, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 74, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (shieldTimer > 0 || overdriveTimer > 0) {
         ctx.save();
-        ctx.strokeStyle = "#00F0B5";
+        ctx.strokeStyle = overdriveTimer > 0 ? "#F2C94C" : "#00F0B5";
         ctx.lineWidth = 3.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.arc(0, 0, 62 + Math.sin(frameCount * 0.2) * 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 62 + Math.sin(animTime * 12) * 3, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -726,18 +754,41 @@
 
         if (lumi.mood === "hurt") {
           ctx.filter = "sepia(1) saturate(4) hue-rotate(-45deg)";
+        } else if (overdriveTimer > 0) {
+          ctx.filter = "hue-rotate(-85deg) saturate(1.4) brightness(1.08)";
         }
 
         ctx.drawImage(activeImg, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.filter = "none";
       } else {
-        ctx.fillStyle = "#8267b3";
+        ctx.fillStyle = overdriveTimer > 0 ? "#00F0B5" : "#8267b3";
         ctx.strokeStyle = "#110d1a";
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(0, 0, 36, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      }
+
+      /* Corona flotante en Modo Sobrecarga */
+      if (overdriveTimer > 0) {
+        ctx.save();
+        ctx.translate(0, -64 + Math.sin(animTime * 10) * 3);
+        ctx.fillStyle = "#F2C94C";
+        ctx.strokeStyle = "#100e1c";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-14, 6);
+        ctx.lineTo(-16, -6);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(0, -9);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(16, -6);
+        ctx.lineTo(14, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
 
       ctx.restore();
@@ -837,27 +888,42 @@
     function spawnCard() {
       const rand = Math.random();
       let type = "common";
-      let speed = (2.6 + Math.random() * 1.4) * difficulty;
+      /* Multiplicador relativo a la altura de la pantalla por segundo */
+      let speedMult = (0.36 + Math.random() * 0.16) * difficulty;
+      let swayAmp = 0;
 
-      if (rand < 0.22) {
-        type = "cursed";
-        speed *= 1.08;
-      } else if (rand < 0.32) {
-        type = "holo";
-        speed *= 1.25;
-      } else if (rand < 0.56) {
-        type = "gold";
-        speed *= 1.12;
+      if (overdriveTimer > 0) {
+        /* Durante Modo Sobrecarga solo caen cartas buenas en ráfaga */
+        type = rand < 0.35 ? "holo" : (rand < 0.75 ? "gold" : "common");
+        speedMult *= 1.18;
+      } else {
+        if (rand < 0.22) {
+          type = "cursed";
+          speedMult *= 1.08;
+          /* A partir del nivel 2 (15K+) las cartas malditas oscilan suavemente */
+          if (vaultLevel >= 2) swayAmp = W * 0.14;
+        } else if (rand < 0.32) {
+          type = "holo";
+          speedMult *= 1.25;
+        } else if (rand < 0.56) {
+          type = "gold";
+          speedMult *= 1.12;
+        }
       }
 
+      const startX = 38 + Math.random() * (W - 76);
+
       cards.push({
-        x: 34 + Math.random() * (W - 68),
+        x: startX,
+        baseX: startX,
         y: -40,
         w: 36,
         h: 50,
-        vy: speed,
+        speedMult: speedMult,
+        swayAmp: swayAmp,
+        swayPhase: Math.random() * Math.PI * 2,
         angle: (Math.random() - 0.5) * 0.3,
-        vAngle: (Math.random() - 0.5) * 0.04,
+        vAngle: (Math.random() - 0.5) * 2.4,
         type: type
       });
     }
@@ -865,14 +931,14 @@
     function spawnBurst(x, y, color, isCursed) {
       for (let i = 0; i < 12; i++) {
         const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
-        const spd = 2 + Math.random() * 4;
+        const spd = 120 + Math.random() * 240;
         particles.push({
           x: x,
           y: y,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 1,
-          life: 28 + Math.random() * 10,
-          maxLife: 38,
+          vy: Math.sin(ang) * spd - 60,
+          life: 0.46 + Math.random() * 0.16,
+          maxLife: 0.62,
           color: color,
           isStar: !isCursed && i % 2 === 0
         });
@@ -880,7 +946,7 @@
     }
 
     function addFloatingText(x, y, text, color) {
-      floatingTexts.push({ x, y, text, color, life: 45 });
+      floatingTexts.push({ x, y, text, color, life: 0.75 });
     }
 
     function updateHUD() {
@@ -892,11 +958,15 @@
       document.getElementById("livesDisplay").innerText = hearts;
 
       const badge = document.getElementById("comboBadge");
-      if (combo >= 2) {
+      if (overdriveTimer > 0) {
+        badge.innerText = `★ MODO SOBRECARGA x2 (${Math.ceil(overdriveTimer)}s) ★`;
+        badge.classList.add("visible", "overdrive");
+      } else if (combo >= 2) {
         badge.innerText = `COMBO x${combo} ★`;
+        badge.classList.remove("overdrive");
         badge.classList.add("visible");
       } else {
-        badge.classList.remove("visible");
+        badge.classList.remove("visible", "overdrive");
       }
     }
 
@@ -906,8 +976,13 @@
       combo = 0;
       shieldTimer = 0;
       cardPoseTimer = 0;
+      overdriveTimer = 0;
+      nextChallengeScore = CHALLENGE_STEP;
+      vaultLevel = 1;
       bossMode = false;
       difficulty = 1;
+      spawnTimer = 0;
+      lastTimestamp = 0;
       cards = [];
       particles = [];
       floatingTexts = [];
@@ -934,7 +1009,9 @@
       document.getElementById("bestScore").innerText = bestScore;
 
       let rank = "Aprendiz de la Bóveda";
-      if (score >= SECRET_GOAL) rank = "Jefe Supremo de la Bóveda ★";
+      if (score >= 45000) rank = "Leyenda Eterna de la Bóveda ★";
+      else if (score >= 30000) rank = "Maestro de la Sobrecarga ★";
+      else if (score >= SECRET_GOAL) rank = "Jefe Supremo de la Bóveda ★";
       else if (score >= 5000) rank = "Cazador de Ultra Raras";
       else if (score >= 2000) rank = "Guardián Espectral";
       else if (score >= 600) rank = "Coleccionista Novato";
@@ -951,45 +1028,71 @@
       document.getElementById("gameOverOverlay").classList.remove("hidden");
     }
 
-    function update() {
-      frameCount++;
+    function update(dt) {
+      animTime += dt;
 
       if (gameState !== "PLAYING") return;
 
-      difficulty = 1 + Math.min(1.85, score / 4500);
+      difficulty = 1 + Math.min(1.65, score / 8500);
 
-      const keySpeed = 8.5;
-      if (keys.left) lumi.targetX = Math.max(58, lumi.targetX - keySpeed);
-      if (keys.right) lumi.targetX = Math.min(W - 58, lumi.targetX + keySpeed);
+      /* Movimiento de teclado independiente de FPS */
+      const keySpeed = W * 1.25;
+      if (keys.left) lumi.targetX = Math.max(58, lumi.targetX - keySpeed * dt);
+      if (keys.right) lumi.targetX = Math.min(W - 58, lumi.targetX + keySpeed * dt);
 
       const dx = lumi.targetX - lumi.x;
-      lumi.x += dx * 0.24;
-      lumi.tilt = Math.max(-0.2, Math.min(0.2, dx * 0.011));
+      const lerpFactor = 1 - Math.pow(0.00015, dt);
+      lumi.x += dx * lerpFactor;
+      lumi.tilt = Math.max(-0.22, Math.min(0.22, dx * 0.011));
+      lumi.squash += (1 - lumi.squash) * Math.min(1, 10.8 * dt);
 
       if (lumi.moodTimer > 0) {
-        lumi.moodTimer--;
+        lumi.moodTimer = Math.max(0, lumi.moodTimer - dt);
         if (lumi.moodTimer === 0) lumi.mood = "idle";
       }
 
-      if (shieldTimer > 0) shieldTimer--;
-      if (cardPoseTimer > 0) cardPoseTimer--;
+      if (shieldTimer > 0) shieldTimer = Math.max(0, shieldTimer - dt);
+      if (cardPoseTimer > 0) cardPoseTimer = Math.max(0, cardPoseTimer - dt);
 
-      spawnTimer--;
+      if (overdriveTimer > 0) {
+        overdriveTimer = Math.max(0, overdriveTimer - dt);
+        updateHUD();
+      }
+
+      /* Generación de cartas basada en tiempo real */
+      spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnCard();
-        spawnTimer = Math.max(22, Math.round(54 / difficulty));
+        const baseInterval = overdriveTimer > 0 ? 0.28 : (0.90 / difficulty);
+        spawnTimer = Math.max(0.24, baseInterval);
       }
 
       for (let i = cards.length - 1; i >= 0; i--) {
         const c = cards[i];
-        c.y += c.vy;
-        c.angle += c.vAngle;
+        c.y += H * c.speedMult * dt;
+        c.angle += c.vAngle * dt;
+
+        /* Oscilación horizontal para cartas malditas en niveles altos */
+        if (c.swayAmp > 0) {
+          c.x = Math.max(28, Math.min(W - 28, c.baseX + Math.sin(animTime * 3.5 + c.swayPhase) * c.swayAmp));
+        }
+
+        /* Imán de cartas buenas durante el Modo Sobrecarga */
+        if (overdriveTimer > 0 && c.type !== "cursed") {
+          const pullDx = lumi.x - c.x;
+          const pullDy = lumi.y - c.y;
+          const pullDist = Math.hypot(pullDx, pullDy);
+          if (pullDist < 190 && pullDist > 1) {
+            c.x += (pullDx / pullDist) * 340 * dt;
+            c.y += (pullDy / pullDist) * 200 * dt;
+          }
+        }
 
         const dist = Math.hypot(c.x - lumi.x, c.y - lumi.y);
         if (dist < lumi.radius + 24) {
           if (c.type === "cursed") {
-            if (shieldTimer > 0) {
-              shieldTimer = 0;
+            if (shieldTimer > 0 || overdriveTimer > 0) {
+              if (overdriveTimer <= 0) shieldTimer = 0;
               spawnBurst(c.x, c.y, "#00F0B5", false);
               addFloatingText(c.x, c.y - 20, "¡ESCUDO!", "#00F0B5");
             } else {
@@ -997,7 +1100,7 @@
               combo = 0;
               cardPoseTimer = 0;
               lumi.mood = "hurt";
-              lumi.moodTimer = 35;
+              lumi.moodTimer = 0.58;
               lumi.squash = 0.82;
               spawnBurst(c.x, c.y, "#ff4d6d", true);
               addFloatingText(c.x, c.y - 20, "-1 💜", "#ff4d6d");
@@ -1011,8 +1114,9 @@
           } else {
             combo++;
             const mult = Math.min(4, 1 + Math.floor(combo / 5));
+            const overdriveMult = overdriveTimer > 0 ? 2 : 1;
             let basePts = c.type === "holo" ? 250 : (c.type === "gold" ? 120 : 50);
-            let gained = basePts * mult;
+            let gained = basePts * mult * overdriveMult;
             score += gained;
 
             if (!bossMode && score >= SECRET_GOAL) {
@@ -1023,16 +1127,27 @@
               addFloatingText(W / 2, H * 0.35, "¡COFRE SECRETO ABIERTO! ★", "#00F0B5");
             }
 
+            /* Activar reto cada 15,000 puntos */
+            if (score >= nextChallengeScore) {
+              vaultLevel++;
+              nextChallengeScore += CHALLENGE_STEP;
+              overdriveTimer = 8.0;
+              if (lives < 3) lives++;
+              spawnBurst(lumi.x, lumi.y - 25, "#00F0B5", false);
+              spawnBurst(lumi.x, lumi.y - 25, "#F2C94C", false);
+              addFloatingText(W / 2, H * 0.28, `¡NIVEL ${vaultLevel}: SOBRECARGA! ★`, "#F2C94C");
+            }
+
             if (c.type === "holo") {
-              shieldTimer = 240;
-              cardPoseTimer = 110;
+              shieldTimer = 4.0;
+              cardPoseTimer = 1.8;
               addFloatingText(c.x, c.y - 36, "+ESCUDO ★", "#00F0B5");
             } else if (c.type === "gold") {
-              cardPoseTimer = 65;
+              cardPoseTimer = 1.1;
             }
 
             lumi.mood = "happy";
-            lumi.moodTimer = 32;
+            lumi.moodTimer = 0.53;
             lumi.squash = 1.15;
             const burstColor = c.type === "holo" ? "#00F0B5" : (c.type === "gold" ? "#F2C94C" : "#56CCF2");
             spawnBurst(c.x, c.y, burstColor, false);
@@ -1054,17 +1169,17 @@
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.12;
-        p.life--;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 420 * dt;
+        p.life -= dt;
         if (p.life <= 0) particles.splice(i, 1);
       }
 
       for (let i = floatingTexts.length - 1; i >= 0; i--) {
         const ft = floatingTexts[i];
-        ft.y -= 1.2;
-        ft.life--;
+        ft.y -= 72 * dt;
+        ft.life -= dt;
         if (ft.life <= 0) floatingTexts.splice(i, 1);
       }
     }
@@ -1091,7 +1206,7 @@
 
       for (const ft of floatingTexts) {
         ctx.save();
-        ctx.globalAlpha = Math.min(1, ft.life / 15);
+        ctx.globalAlpha = Math.min(1, ft.life / 0.25);
         ctx.font = "900 18px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.strokeStyle = "#100e1c";
@@ -1103,8 +1218,15 @@
       }
     }
 
-    function loop() {
-      update();
+    function loop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      let dt = (timestamp - lastTimestamp) / 1000;
+      lastTimestamp = timestamp;
+
+      /* Tope de seguridad si el usuario cambia de pestaña o baja notificaciones */
+      if (dt > 0.1) dt = 0.1;
+
+      update(dt);
       draw();
       requestAnimationFrame(loop);
     }
@@ -1127,51 +1249,7 @@
       setTimeout(() => { t.style.opacity = "0"; }, 2000);
     }
 
-    loop();
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
-let lastTime = 0;
-
-// Velocidades expresadas como porcentaje de la altura de la pantalla por segundo.
-// 0.45 significa que la carta tarda ~2.2 segundos en cruzar toda la pantalla verticalmente.
-const VELOCIDAD_BASE_RELATIVA = 0.45; 
-
-function gameLoop(timestamp) {
-  // 1. Inicializar lastTime en el primer fotograma
-  if (!lastTime) lastTime = timestamp;
-
-  // 2. Calcular Delta Time en segundos (timestamp viene en milisegundos)
-  let dt = (timestamp - lastTime) / 1000;
-  lastTime = timestamp;
-
-  // 3. Tope de seguridad (Clamping): si Safari pausa el hilo al bajar notificaciones,
-  // evita que dt sea enorme y las cartas aparezcan de golpe abajo.
-  if (dt > 0.1) dt = 0.1;
-
-  // 4. Actualizar lógica pasando dt
-  actualizarCartas(dt);
-  dibujarEscena();
-
-  requestAnimationFrame(gameLoop);
-}
-
-function actualizarCartas(dt) {
-  // Calculamos los píxeles exactos a mover en este frame según el alto real del canvas
-  const velocidadEnPixeles = canvas.height * VELOCIDAD_BASE_RELATIVA;
-
-  for (let i = cartas.length - 1; i >= 0; i--) {
-    const carta = cartas[i];
-
-    // Multiplicamos por el multiplicador individual de la carta (ej. 1.0 normal, 1.5 rara) y por dt
-    carta.y += velocidadEnPixeles * (carta.multiplicador || 1) * dt;
-
-    // Verificar si salió de la pantalla
-    if (carta.y > canvas.height) {
-      cartas.splice(i, 1);
-    }
-  }
-}
-
-// Iniciar el juego siempre con requestAnimationFrame para recibir el primer timestamp
-requestAnimationFrame(gameLoop);
